@@ -38,10 +38,10 @@ service. No upstream binaries are downloaded or installed by the project.
 
 ```sh
 make
-sudo make install
+make install
 ```
 
-The default install location is /usr/local/bin. Override PREFIX to choose
+The default install location is ~/.local/bin. Override PREFIX to choose
 another location.
 
 ## Set up the Hue Bridge
