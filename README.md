@@ -157,12 +157,13 @@ make the tag match it exactly, prefixed with `v`:
 
 Pushing a valid `vMAJOR.MINOR.PATCH` tag (optionally with SemVer pre-release
 or build metadata) starts the release workflow. You can also run **Release**
-manually from the GitHub Actions tab and enter the version tag to publish. A
-manual run builds the selected branch commit and creates the tag on that commit
-when it does not already exist. In either case, the workflow rejects tags that
-are not valid SemVer or do not exactly match the Cargo package version, builds
-both Linux binaries, and publishes a GitHub Release with a tarball and SHA-256
-checksum. Tags containing a pre-release identifier are marked as pre-releases.
+manually from the GitHub Actions tab without entering any inputs. The
+workflow reads the version from `Cargo.toml`, builds the current default-branch
+commit, and creates the corresponding `v`-prefixed tag when it does not already
+exist. For tag-push runs, it verifies that the pushed tag matches the Cargo
+package version. It builds both Linux binaries and publishes a GitHub Release
+with a tarball and SHA-256 checksum. Tags containing a pre-release identifier
+are marked as pre-releases.
 
 For example, after updating `Cargo.toml` and committing the version change:
 
