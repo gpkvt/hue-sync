@@ -122,14 +122,14 @@ The [documentation index](docs/README.md) links to the user guides and technical
 
 | Guide | Contents |
 | --- | --- |
-| [Getting started](docs/getting-started.md) | Installation, pairing, area selection and playback. |
+| [Getting started](docs/getting-started.md) | First-time setup, pairing, area selection and playback. |\n| [Installation](docs/installation.md) | Source builds, release archives, runtime dependencies and uninstall. |
 | [Configuration](docs/configuration.md) | Settings file, defaults, permissions and live reload. |
 | [Troubleshooting](docs/troubleshooting.md) | Audio, Bridge, tray and systemd diagnostics. |
 | [Architecture](docs/architecture.md) | Audio pipeline, colour mapping and Hue transport. |
 | [Security and privacy](docs/security.md) | Credential storage, network scope and audio handling. |
 | [Development](docs/development.md) | Repository layout, build and test workflow. |
 
-Project policies: [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Support](SUPPORT.md) · [Accessibility](ACCESSIBILITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md).
+Project policies: [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Support](SUPPORT.md) · [Accessibility](ACCESSIBILITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [AI-assisted development](AI_USAGE.md) · [Changelog](CHANGELOG.md).
 
 ## Releases
 
