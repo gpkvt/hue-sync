@@ -16,6 +16,7 @@ pub struct SyncSettings {
     pub color_range: f32,
     pub distribution: String,
     pub speed: f32,
+    pub audio_source: String,
 }
 
 impl Default for SyncSettings {
@@ -26,6 +27,7 @@ impl Default for SyncSettings {
             color_range: 360.0,
             distribution: "spectrum".to_string(),
             speed: 0.5,
+            audio_source: "system".to_string(),
         }
     }
 }
@@ -37,6 +39,7 @@ impl SyncSettings {
         anyhow::ensure!((0.0..=360.0).contains(&self.color_range), "colour range must be between 0 and 360");
         anyhow::ensure!(["same", "alternate", "spectrum"].contains(&self.distribution.as_str()), "invalid colour distribution");
         anyhow::ensure!((0.0..=1.0).contains(&self.speed), "reaction speed must be between 0 and 1");
+        anyhow::ensure!(self.audio_source == "system" || self.audio_source.starts_with("app:"), "invalid audio source");
         Ok(())
     }
 }
