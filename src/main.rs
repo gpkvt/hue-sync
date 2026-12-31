@@ -117,14 +117,15 @@ fn audio_test() -> Result<()> {
 
     let mut capture = SystemAudioCapture::start()?;
     let mut analyser = AudioAnalyzer::new(AnalyzerConfig::default())?;
-    let mut frame_count = 0_u32;
+    let mut frames_until_report = 5_u8;
 
     loop {
         let samples = capture.read_mono_frame(FRAME_SIZE)?;
         let features = analyser.process(&samples)?;
-        frame_count += 1;
+        frames_until_report -= 1;
 
-        if frame_count % 5 == 0 {
+        if frames_until_report == 0 {
+            frames_until_report = 5;
             println!(
                 "level {:5.1}% | bass {:5.1}% | mid {:5.1}% | treble {:5.1}% | beat {:5.1}%",
                 features.level * 100.0,
