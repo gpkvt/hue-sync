@@ -6,6 +6,7 @@ use std::os::unix::process::ExitStatusExt;
 use std::process::{Child, Command, Output, Stdio};
 use std::rc::Rc;
 use std::time::Duration;
+use hue_sync::config::{AppConfig, SyncSettings};
 
 struct Area {
     name: String,
@@ -29,6 +30,7 @@ fn build_ui(app: &gtk::Application) {
         .default_height(620)
         .build();
 
+    let saved_settings = AppConfig::load().map(|config| config.settings).unwrap_or_default();
     let root = gtk::Box::new(gtk::Orientation::Vertical, 14);
     root.set_margin_top(20);
     root.set_margin_bottom(20);
@@ -82,7 +84,7 @@ fn build_ui(app: &gtk::Application) {
 
     let intensity_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     let intensity_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
-    intensity_scale.set_value(100.0);
+    intensity_scale.set_value(saved_settings.intensity as f64 * 100.0);
     intensity_scale.set_draw_value(true);
     intensity_scale.set_value_pos(gtk::PositionType::Right);
     intensity_scale.set_hexpand(true);
@@ -96,7 +98,7 @@ fn build_ui(app: &gtk::Application) {
     brightness_heading.set_halign(gtk::Align::Start);
     root.append(&brightness_heading);
     let brightness_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
-    brightness_scale.set_value(100.0);
+    brightness_scale.set_value(saved_settings.brightness as f64 * 100.0);
     brightness_scale.set_draw_value(true);
     brightness_scale.set_hexpand(true);
     brightness_scale.set_tooltip_text(Some("Maximum brightness of the synced lights."));
@@ -107,7 +109,7 @@ fn build_ui(app: &gtk::Application) {
     range_heading.set_halign(gtk::Align::Start);
     root.append(&range_heading);
     let range_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 360.0, 5.0);
-    range_scale.set_value(360.0);
+    range_scale.set_value(saved_settings.color_range as f64);
     range_scale.set_draw_value(true);
     range_scale.set_digits(0);
     range_scale.set_hexpand(true);
@@ -119,7 +121,7 @@ fn build_ui(app: &gtk::Application) {
     distribution_heading.set_halign(gtk::Align::Start);
     root.append(&distribution_heading);
     let distribution = gtk::DropDown::from_strings(&["All bulbs same colour", "Alternate colours", "Spectrum across bulbs"]);
-    distribution.set_selected(2);
+    distribution.set_selected(match saved_settings.distribution.as_str() { "same" => 0, "alternate" => 1, _ => 2 });
     root.append(&distribution);
 
     let speed_heading = gtk::Label::new(Some("Reaction speed"));
@@ -127,7 +129,7 @@ fn build_ui(app: &gtk::Application) {
     speed_heading.set_halign(gtk::Align::Start);
     root.append(&speed_heading);
     let speed_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
-    speed_scale.set_value(50.0);
+    speed_scale.set_value(saved_settings.speed as f64 * 100.0);
     speed_scale.set_draw_value(true);
     speed_scale.set_hexpand(true);
     speed_scale.set_tooltip_text(Some("Slow gives smoother, gradual changes; fast reacts immediately to the audio."));
@@ -155,6 +157,49 @@ fn build_ui(app: &gtk::Application) {
 
     let child: Rc<RefCell<Option<Child>>> = Rc::new(RefCell::new(None));
     let areas: Rc<RefCell<Vec<Area>>> = Rc::new(RefCell::new(Vec::new()));
+
+    // Persist controls immediately; the active sync process reloads these values.
+    {
+        let status = status.clone();
+        intensity_scale.connect_value_changed(move |scale| {
+            if let Err(error) = update_setting(|s| s.intensity = (scale.value() / 100.0) as f32) {
+                status.set_text(&format!("Could not save reaction intensity: {error}"));
+            }
+        });
+    }
+    {
+        let status = status.clone();
+        brightness_scale.connect_value_changed(move |scale| {
+            if let Err(error) = update_setting(|s| s.brightness = (scale.value() / 100.0) as f32) {
+                status.set_text(&format!("Could not save brightness: {error}"));
+            }
+        });
+    }
+    {
+        let status = status.clone();
+        range_scale.connect_value_changed(move |scale| {
+            if let Err(error) = update_setting(|s| s.color_range = scale.value() as f32) {
+                status.set_text(&format!("Could not save colour range: {error}"));
+            }
+        });
+    }
+    {
+        let status = status.clone();
+        distribution.connect_selected_notify(move |dropdown| {
+            let mode = match dropdown.selected() { 0 => "same", 1 => "alternate", _ => "spectrum" }.to_string();
+            if let Err(error) = update_setting(|s| s.distribution = mode) {
+                status.set_text(&format!("Could not save colour distribution: {error}"));
+            }
+        });
+    }
+    {
+        let status = status.clone();
+        speed_scale.connect_value_changed(move |scale| {
+            if let Err(error) = update_setting(|s| s.speed = (scale.value() / 100.0) as f32) {
+                status.set_text(&format!("Could not save reaction speed: {error}"));
+            }
+        });
+    }
 
     {
         let child = child.clone();
@@ -280,12 +325,8 @@ fn build_ui(app: &gtk::Application) {
             let status_done = status.clone();
             let stop_done = stop_button.clone();
             let start_done = start_button.clone();
-            let intensity = (intensity_scale.value() / 100.0).clamp(0.0, 1.0);
-            let brightness = (brightness_scale.value() / 100.0).clamp(0.0, 1.0);
-            let range = range_scale.value();
-            let mode = match distribution.selected() { 0 => "same", 1 => "alternate", _ => "spectrum" };
-            let speed = speed_scale.value() / 100.0;
-            let started = run_command(&child, &status, vec!["sync".into(), "--intensity".into(), format!("{intensity:.2}"), "--brightness".into(), format!("{brightness:.2}"), "--color-range".into(), format!("{range:.0}"), "--distribution".into(), mode.into(), "--speed".into(), format!("{speed:.2}")], "Starting audio-to-light synchronisation…", move |output| {
+            let _ = (&intensity_scale, &brightness_scale, &range_scale, &distribution, &speed_scale);
+            let started = run_command(&child, &status, vec!["sync".into()], "Starting audio-to-light synchronisation…", move |output| {
                 stop_done.set_sensitive(false);
                 start_done.set_sensitive(true);
                 let message = if output.status.success() {
@@ -408,6 +449,13 @@ where
         gtk::glib::ControlFlow::Break
     });
     true
+}
+
+fn update_setting(update: impl FnOnce(&mut SyncSettings)) -> anyhow::Result<()> {
+    let mut config = AppConfig::load()?;
+    update(&mut config.settings);
+    config.settings.validate()?;
+    config.save()
 }
 
 fn command_error(output: &Output) -> String {
