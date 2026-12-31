@@ -124,6 +124,13 @@ mod tests {
     }
 
     #[test]
+    fn legacy_settings_default_close_to_tray_to_false() {
+        let settings: SyncSettings = toml::from_str("").unwrap();
+        assert!(!settings.close_to_tray);
+        assert_eq!(settings.audio_source, "system");
+    }
+
+    #[test]
     fn audio_source_accepts_system_or_application() {
         let mut settings = SyncSettings::default();
         assert!(settings.validate().is_ok());
