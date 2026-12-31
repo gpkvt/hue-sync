@@ -144,6 +144,10 @@ fn audio_test() -> Result<()> {
             capture.refresh_application_routing()?;
             last_audio_route_check = Instant::now();
         }
+        if last_audio_route_check.elapsed() >= Duration::from_millis(500) {
+            capture.refresh_application_routing()?;
+            last_audio_route_check = Instant::now();
+        }
         let samples = capture.read_mono_frame(FRAME_SIZE)?;
         let features = analyser.process(&samples)?;
         frames_until_report -= 1;
@@ -218,6 +222,7 @@ fn run_sync() -> Result<()> {
 
     let mut settings = AppConfig::load()?.settings;
     settings.validate()?;
+    let mut active_audio_source = settings.audio_source.clone();
     let mut last_settings_check = Instant::now();
     let mut last_audio_route_check = Instant::now();
     let mut previous_color: Option<Rgb> = None;
@@ -228,6 +233,12 @@ fn run_sync() -> Result<()> {
         if last_settings_check.elapsed() >= Duration::from_millis(150) {
             if let Ok(config) = AppConfig::load() {
                 if config.settings.validate().is_ok() {
+                    if config.settings.audio_source != active_audio_source {
+                        drop(capture);
+                        capture = SystemAudioCapture::start_for_source(&config.settings.audio_source)?;
+                        active_audio_source = config.settings.audio_source.clone();
+                        last_audio_route_check = Instant::now();
+                    }
                     settings = config.settings;
                 }
             }
