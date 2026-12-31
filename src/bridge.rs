@@ -30,6 +30,13 @@ pub struct HueEntertainmentArea {
     pub status: String,
     #[serde(default)]
     pub configuration_type: String,
+    #[serde(default)]
+    pub channels: Vec<HueChannel>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct HueChannel {
+    pub channel_id: u8,
 }
 
 #[derive(Deserialize)]
