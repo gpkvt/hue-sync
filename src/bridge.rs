@@ -216,7 +216,7 @@ fn verify_hue_bridge(url: &Url, address: IpAddr) -> bool {
     looks_like_hue && is_local_address(address)
 }
 
-fn is_local_address(address: IpAddr) -> bool {
+pub(crate) fn is_local_address(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(ip) => {
             let octets = ip.octets();
