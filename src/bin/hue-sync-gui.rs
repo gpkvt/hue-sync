@@ -580,11 +580,11 @@ fn build_ui(app: &gtk::Application) {
         let service_enabled = service_enabled.clone();
         let service_active = service_active.clone();
         let start_button = start_button.clone();
-        let stop_button = stop_button.clone();
+        let stop_button_for_callback = stop_button.clone();
         stop_button.connect_clicked(move |_| {
             if service_enabled.get() {
                 match systemctl_user(&["stop", "hue-sync.service"]) {
-                    Ok(()) => { service_active.set(false); start_button.set_sensitive(true); stop_button.set_sensitive(false); status.set_text("Hue Sync systemd service stopped."); }
+                    Ok(()) => { service_active.set(false); start_button.set_sensitive(true); stop_button_for_callback.set_sensitive(false); status.set_text("Hue Sync systemd service stopped."); }
                     Err(error) => status.set_text(&format!("Could not stop Hue Sync service: {error}")),
                 }
                 return;
