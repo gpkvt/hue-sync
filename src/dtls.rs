@@ -8,13 +8,13 @@ use openssl::error::ErrorStack;
 use openssl::ssl::{
     Ssl, SslContextBuilder, SslMethod, SslStream, SslVersion, SslVerifyMode,
 };
-use std::io::Write;
+use std::io::{self, Read, Write};
 use std::net::{IpAddr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::time::Duration;
 
 /// An authenticated DTLS connection to a Hue Bridge's Entertainment endpoint.
 pub struct HueDtlsStreamer {
-    stream: SslStream<UdpSocket>,
+    stream: SslStream<DatagramSocket>,
     encoder: HueStreamEncoder,
 }
 
@@ -52,7 +52,8 @@ impl HueDtlsStreamer {
         });
 
         let context = context.build();
-        let ssl = Ssl::new(&context).context("could not create the DTLS session")?;
+        let mut ssl = Ssl::new(&context).context("could not create the DTLS session")?;
+        ssl.set_mtu(1200).context("could not set the DTLS datagram MTU")?;
 
         let bind_address = match bridge {
             IpAddr::V4(_) => SocketAddr::from(([0, 0, 0, 0], 0)),
@@ -64,7 +65,7 @@ impl HueDtlsStreamer {
         socket.set_read_timeout(Some(Duration::from_secs(5)))?;
         socket.set_write_timeout(Some(Duration::from_secs(5)))?;
 
-        let mut stream = SslStream::new(ssl, socket)
+        let mut stream = SslStream::new(ssl, DatagramSocket(socket))
             .context("could not create the Hue DTLS stream")?;
         stream.connect().context("Hue Bridge DTLS PSK handshake failed")?;
 
@@ -118,5 +119,26 @@ mod tests {
     fn rejects_invalid_client_keys() {
         assert!(decode_client_key("not-a-key").is_err());
         assert!(decode_client_key("00112233445566778899aabbccddeefg").is_err());
+    }
+}
+
+/// Adapts a connected UDP socket to OpenSSL's read/write interface while
+/// preserving datagram boundaries: each read receives one datagram and each
+/// write sends one datagram.
+struct DatagramSocket(UdpSocket);
+
+impl Read for DatagramSocket {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.0.recv(buffer)
+    }
+}
+
+impl Write for DatagramSocket {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        self.0.send(buffer)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
