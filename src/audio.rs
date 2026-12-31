@@ -1,7 +1,7 @@
 //! PipeWire/PulseAudio-compatible system and per-application audio capture.
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufReader, Read};
 use std::process::{Child, ChildStdout, Command, Stdio};
 
@@ -71,24 +71,25 @@ impl ApplicationRouting {
     fn refresh(&mut self) -> Result<()> {
         let value = sink_inputs()?;
         let Some(inputs) = value.as_array() else { return Ok(()); };
+        let sinks: Value = serde_json::from_str(&pactl(&["--format=json", "list", "sinks"])?)
+            .context("could not parse PulseAudio sink list")?;
+        let target_index = sinks.as_array()
+            .and_then(|items| items.iter().find(|item| item.get("name").and_then(Value::as_str) == Some(self.sink_name.as_str())))
+            .and_then(|item| item.get("index")).and_then(Value::as_u64)
+            .context("Hue Sync virtual audio sink was not found")? as u32;
+        let mut present = HashSet::new();
         for input in inputs {
             let Some(index) = input.get("index").and_then(Value::as_u64).map(|v| v as u32) else { continue; };
             let Some(sink) = input.get("sink").and_then(Value::as_u64).map(|v| v as u32) else { continue; };
             let props = match input.get("properties") { Some(value) => value, None => continue };
             let binary = props.get("application.process.binary").and_then(Value::as_str).unwrap_or("");
             if binary != self.binary { continue; }
-            if self.original_sinks.contains_key(&index) { continue; }
-            // Resolve the sink index of our private null sink by its stable name.
-            let sinks: Value = serde_json::from_str(&pactl(&["--format=json", "list", "sinks"])?)
-                .context("could not parse PulseAudio sink list")?;
-            let target_index = sinks.as_array().and_then(|items| items.iter().find(|item| item.get("name").and_then(Value::as_str) == Some(self.sink_name.as_str())))
-                .and_then(|item| item.get("index")).and_then(Value::as_u64)
-                .context("Hue Sync virtual audio sink was not found")? as u32;
-            if sink != target_index {
-                pactl(&["move-sink-input", &index.to_string(), &target_index.to_string()])?;
-                self.original_sinks.insert(index, sink);
-            }
+            present.insert(index);
+            if self.original_sinks.contains_key(&index) || sink == target_index { continue; }
+            pactl(&["move-sink-input", &index.to_string(), &target_index.to_string()])?;
+            self.original_sinks.insert(index, sink);
         }
+        self.original_sinks.retain(|index, _| present.contains(index));
         Ok(())
     }
 }
