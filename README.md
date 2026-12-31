@@ -14,15 +14,19 @@ the audio playing on the computer.
 - [x] CLI for discovery, pairing, diagnostics, area selection, and synchronisation.
 - [x] GTK4 desktop interface for Bridge setup, start/stop controls, and adjustable music response.
 
-The audio capture uses the default output monitor, not the microphone. It reads
-48 kHz stereo float PCM through the PulseAudio protocol provided by PipeWire,
-then downmixes it for analysis. Hue Bridge credentials are stored in the user's
+Audio capture defaults to the system output monitor, not the microphone. Settings
+can select an individual application with an active audio stream. For app capture,
+the application stream is temporarily moved to a private PulseAudio-compatible
+null sink; its previous sink is restored when syncing stops. Application streams
+that start while syncing are detected and routed as well. Audio is read as 48 kHz
+stereo float PCM through PipeWire PulseAudio compatibility, then downmixed for analysis. Hue Bridge credentials are stored in the user's
 configuration directory with owner-only permissions.
 
 The desktop interface is a lightweight GTK4 front end to the existing CLI and
 sync engine. It provides Bridge discovery, pairing, Entertainment-area
-refresh/selection, sync start/stop, reaction intensity, reaction speed, light
-brightness, colour range, and bulb colour distribution. Reaction intensity now
+refresh/selection in a separate Settings window, sync start/stop, application audio
+source selection, reaction intensity, reaction speed, light brightness, colour
+range, and bulb colour distribution. Reaction intensity now
 controls colour saturation, brightness scales the complete output level, and the
 bass/mid/treble balance drives the hue. Reaction speed controls temporal
 interpolation. Distribution modes are **All bulbs same colour**, **Alternate
@@ -74,7 +78,8 @@ hue-sync-gui
 4. Press the physical link button when the interface prompts you.
 5. Refresh Entertainment areas and select the area to use.
 
-The same setup is available from the CLI:
+Bridge discovery, pairing and Entertainment-area selection are available in the
+application Settings window. The same setup is available from the CLI:
 
 ```sh
 hue-sync discover
