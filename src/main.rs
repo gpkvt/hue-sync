@@ -20,7 +20,20 @@ fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("audio-test") => audio_test(),
-        Some("sync") => run_sync(),
+        Some("sync") => {
+            let mut intensity = 1.0_f32;
+            while let Some(argument) = args.next() {
+                match argument.as_str() {
+                    "--intensity" => {
+                        intensity = args.next().context("missing value for --intensity")?
+                            .parse().context("--intensity must be a number from 0 to 1")?;
+                    }
+                    other => anyhow::bail!("unknown sync option: {other}"),
+                }
+            }
+            anyhow::ensure!((0.0..=1.0).contains(&intensity), "--intensity must be between 0 and 1");
+            run_sync(intensity)
+        },
         Some("discover") => discover_bridges(),
         Some("pair") => pair(args.next()),
         Some("areas") => list_areas(),
@@ -42,7 +55,7 @@ fn print_help() {
     println!("  hue-sync areas                List configured Entertainment areas");
     println!("  hue-sync select-area <id>     Select the Entertainment area to use");
     println!("  hue-sync audio-test           Capture system output and show audio levels");
-    println!("  hue-sync sync                 Synchronise the selected Hue area with system audio");
+    println!("  hue-sync sync [--intensity 0..1]  Synchronise the selected Hue area with system audio");
     println!("  hue-sync --help               Show this help");
 }
 
@@ -158,7 +171,7 @@ impl Drop for EntertainmentGuard {
     }
 }
 
-fn run_sync() -> Result<()> {
+fn run_sync(intensity: f32) -> Result<()> {
     const FRAME_SIZE: usize = 2048;
 
     let config = AppConfig::load()?;
@@ -204,7 +217,7 @@ fn run_sync() -> Result<()> {
     while running.load(Ordering::SeqCst) {
         let samples = capture.read_mono_frame(FRAME_SIZE)?;
         let features = analyser.process(&samples)?;
-        let color = music_color(features, 1.0, 1.0);
+        let color = music_color(features, intensity, 1.0);
         streamer.send_uniform(&channels, color)?;
     }
 
