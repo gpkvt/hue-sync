@@ -62,7 +62,8 @@ fn discover_bridges() -> Result<()> {
 fn pair(address: Option<String>) -> Result<()> {
     let address = address.context("usage: hue-sync pair <bridge-ip>")?;
     let address: IpAddr = address.parse().context("bridge address must be an IP address")?;
-    println!("Press the link button on the Hue Bridge, then wait for pairing...");
+    println!("Press the link button on the Hue Bridge now.");
+    println!("Waiting up to 30 seconds; pairing is retried automatically...");
     let credentials = HueBridgeClient::new(address)?.pair()?;
 
     let mut config = AppConfig::load()?;
