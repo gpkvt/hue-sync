@@ -48,7 +48,7 @@ fn print_help() {
 
 fn discover_bridges() -> Result<()> {
     println!("Searching the local network for Hue Bridges...");
-    let bridges = discover(Duration::from_secs(2))?;
+    let bridges = discover(Duration::from_secs(3))?;
     if bridges.is_empty() {
         println!("No Hue Bridges found.");
     } else {
