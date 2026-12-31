@@ -3,37 +3,62 @@
 A native Linux application that synchronises Philips Hue Entertainment lights with
 the audio playing on the computer.
 
-The project is being developed in small, testable layers:
+## Current implementation
 
-- [x] Audio analysis primitives (FFT bands, RMS level, transient detection).
-- [ ] System-output capture through PipeWire.
+- [x] FFT audio analysis: bass, midrange, treble, RMS level and transient strength.
+- [x] Music-reactive RGB colour mapping.
+- [x] System-output capture through PipeWire's PulseAudio compatibility server.
+- [x] Live audio-level diagnostic command.
 - [ ] Hue Bridge discovery, pairing, and Entertainment-area selection.
 - [ ] Hue Entertainment DTLS streaming.
 - [ ] A small desktop interface for starting and configuring synchronisation.
 
+The audio capture uses the default output monitor, not the microphone. It reads
+48 kHz stereo float PCM through the PulseAudio protocol provided by PipeWire,
+then downmixes it for analysis.
+
 ## Requirements
 
-- Linux with PipeWire (including the PulseAudio compatibility service where needed).
-- A Philips Hue Bridge and an Entertainment area configured in the Hue app.
-- Rust toolchain for building from source.
-
-Runtime dependencies will be documented with distribution package names. The
-application will not download or install third-party binaries.
-
-## Build
+On Pop!_OS / Ubuntu, install the distribution packages:
 
 ```sh
-cargo build --release
+sudo apt install cargo rustc pulseaudio-utils pipewire-pulse
 ```
+
+The desktop session must be running PipeWire with its PulseAudio compatibility
+service. No upstream binaries are downloaded or installed by the project.
+
+## Build and install
+
+```sh
+make
+sudo make install
+```
+
+The default install location is /usr/local/bin. Override PREFIX to choose
+another location.
+
+## Audio capture check
+
+Run this while audio is playing through the normal desktop output:
+
+```sh
+hue-sync audio-test
+```
+
+The command prints the overall level and frequency-band activity. Stop it with
+Ctrl+C.
 
 ## Development
 
 ```sh
-cargo test
-cargo clippy --all-targets --all-features -- -D warnings
+make test
+make lint
 ```
+
+GitHub Actions runs tests and Clippy on pushes to main and pull requests.
 
 ## Status
 
-Early development. Audio analysis is the first implementation milestone; live
-light control is not available yet.
+Early development. Audio capture and analysis are implemented; Hue Bridge
+pairing and live light streaming are not yet available.
