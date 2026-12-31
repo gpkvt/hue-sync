@@ -9,7 +9,7 @@ use openssl::ssl::{
     Ssl, SslContextBuilder, SslMethod, SslStream, SslVersion, SslVerifyMode,
 };
 use std::io::Write;
-use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::time::Duration;
 
 /// An authenticated DTLS connection to a Hue Bridge's Entertainment endpoint.
@@ -31,6 +31,7 @@ impl HueDtlsStreamer {
 
         let psk = decode_client_key(client_key)?;
         let identity = app_key.to_owned();
+        let encoder = HueStreamEncoder::new(area_id)?;
 
         let mut context = SslContextBuilder::new(SslMethod::dtls_client())
             .context("could not create the DTLS client context")?;
@@ -55,7 +56,7 @@ impl HueDtlsStreamer {
 
         let bind_address = match bridge {
             IpAddr::V4(_) => SocketAddr::from(([0, 0, 0, 0], 0)),
-            IpAddr::V6(_) => SocketAddr::from(([0_u16; 8], 0)),
+            IpAddr::V6(_) => SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 0),
         };
         let socket = UdpSocket::bind(bind_address).context("could not bind the Hue DTLS socket")?;
         socket.connect(SocketAddr::new(bridge, 2100))
@@ -69,7 +70,7 @@ impl HueDtlsStreamer {
 
         Ok(Self {
             stream,
-            encoder: HueStreamEncoder::new(area_id)?,
+            encoder,
         })
     }
 
