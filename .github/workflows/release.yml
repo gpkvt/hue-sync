@@ -83,7 +83,6 @@ jobs:
         with:
           name: Hue Sync v${{ steps.version.outputs.version }}
           tag_name: ${{ steps.version.outputs.tag }}
-          target_commitish: ${{ github.sha }}
           generate_release_notes: true
           prerelease: ${{ steps.version.outputs.prerelease }}
           files: |
