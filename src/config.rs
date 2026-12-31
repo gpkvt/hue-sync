@@ -48,6 +48,7 @@ pub struct AppConfig {
     pub hue: Option<HueCredentials>,
     #[serde(default)]
     pub entertainment_area: Option<String>,
+    pub settings: SyncSettings,
 }
 
 impl AppConfig {
