@@ -43,7 +43,7 @@ fn build_ui(app: &gtk::Application) {
         .transient_for(&window)
         .modal(false)
         .default_width(480)
-        .default_height(680)
+        .default_height(760)
         .build();
     let settings_root = gtk::Box::new(gtk::Orientation::Vertical, 14);
     settings_root.set_margin_top(20);
@@ -71,6 +71,9 @@ fn build_ui(app: &gtk::Application) {
 
     let bridge_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let bridge_address = gtk::Entry::new();
+    if let Some(credentials) = saved_config.hue.as_ref() {
+        bridge_address.set_text(&credentials.bridge.to_string());
+    }
     bridge_address.set_hexpand(true);
     bridge_address.set_placeholder_text(Some("Bridge IP address"));
     let discover_button = gtk::Button::with_label("Discover");
@@ -151,7 +154,13 @@ fn build_ui(app: &gtk::Application) {
     audio_heading.set_halign(gtk::Align::Start);
     settings_root.append(&audio_heading);
     let audio_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let audio_source = gtk::DropDown::from_strings(&["System audio"]);
+    let initial_audio_labels: Vec<&str> = if saved_settings.audio_source.starts_with("app:") {
+        vec!["System audio", "Saved application (refresh to identify)"]
+    } else {
+        vec!["System audio"]
+    };
+    let audio_source = gtk::DropDown::from_strings(&initial_audio_labels);
+    audio_source.set_selected(if saved_settings.audio_source.starts_with("app:") { 1 } else { 0 });
     audio_source.set_hexpand(true);
     let refresh_apps_button = gtk::Button::with_label("Refresh apps");
     audio_row.append(&audio_source);
@@ -191,7 +200,12 @@ fn build_ui(app: &gtk::Application) {
 
     let child: Rc<RefCell<Option<Child>>> = Rc::new(RefCell::new(None));
     let areas: Rc<RefCell<Vec<Area>>> = Rc::new(RefCell::new(Vec::new()));
-    let audio_apps: Rc<RefCell<Vec<AudioApp>>> = Rc::new(RefCell::new(Vec::new()));
+    let audio_apps: Rc<RefCell<Vec<AudioApp>>> = Rc::new(RefCell::new(
+        saved_settings.audio_source.strip_prefix("app:").map(|source| vec![AudioApp {
+            name: "Saved application (refresh to identify)".to_string(),
+            source: source.to_string(),
+        }]).unwrap_or_default()
+    ));
 
     // Persist controls immediately; the active sync process reloads these values.
     {
@@ -257,7 +271,15 @@ fn build_ui(app: &gtk::Application) {
                     status_done.set_text(&format!("Could not list audio applications: {}", command_error(&output)));
                     return;
                 }
-                let parsed = parse_audio_apps(&String::from_utf8_lossy(&output.stdout));
+                let mut parsed = parse_audio_apps(&String::from_utf8_lossy(&output.stdout));
+                if let Some(saved_binary) = saved_source.strip_prefix("app:") {
+                    if !parsed.iter().any(|app| app.source == saved_binary) {
+                        parsed.push(AudioApp {
+                            name: format!("{saved_binary} (not currently active)"),
+                            source: saved_binary.to_string(),
+                        });
+                    }
+                }
                 let mut labels = vec!["System audio".to_string()];
                 labels.extend(parsed.iter().map(|app| app.name.clone()));
                 audio_source.set_model(Some(&gtk::StringList::new(&labels.iter().map(String::as_str).collect::<Vec<_>>())));
@@ -445,7 +467,10 @@ fn build_ui(app: &gtk::Application) {
         });
     }
 
-    settings_window.set_child(Some(&settings_root));
+    let settings_scroll = gtk::ScrolledWindow::new();
+    settings_scroll.set_child(Some(&settings_root));
+    settings_scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+    settings_window.set_child(Some(&settings_scroll));
     {
         let settings_window = settings_window.clone();
         settings_button.connect_clicked(move |_| settings_window.present());
