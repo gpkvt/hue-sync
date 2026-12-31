@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hue Sync
+Comment=Synchronise Philips Hue lights with system audio
+Exec=hue-sync-gui
+Icon=preferences-desktop-color
+Terminal=false
+Categories=AudioVideo;Audio;
+StartupNotify=true
