@@ -75,7 +75,7 @@ jobs:
           install -m644 data/org.gpkvt.HueSync.desktop "$package/share/applications/"
           install -m644 data/icons/hicolor/scalable/apps/org.gpkvt.HueSync.svg "$package/share/icons/hicolor/scalable/apps/"
           sed "s|@BINDIR@|$HOME/.local/bin|g" data/hue-sync.service.in > "$package/share/systemd/user/hue-sync.service"
-          install -m644 README.md CHANGELOG.md LICENSE AUTHORS.md SECURITY.md SUPPORT.md ACCESSIBILITY.md "$package/"
+          install -m644 README.md CHANGELOG.md LICENSE AUTHORS.md SECURITY.md SUPPORT.md ACCESSIBILITY.md CODE_OF_CONDUCT.md CONTRIBUTING.md AI_USAGE.md "$package/"
           cp -a docs "$package/"
           tar -czf "$package.tar.gz" "$package"
           sha256sum "$package.tar.gz" > "$package.tar.gz.sha256"
