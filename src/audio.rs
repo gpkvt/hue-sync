@@ -43,7 +43,7 @@ pub fn applications() -> Result<Vec<AudioApplication>> {
         }
     }
     let mut result: Vec<_> = apps.into_iter().map(|(binary, name)| AudioApplication { binary, name }).collect();
-    result.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    result.sort_by_key(|app| app.name.to_lowercase());
     Ok(result)
 }
 
