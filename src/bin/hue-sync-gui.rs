@@ -235,6 +235,7 @@ fn build_ui(app: &gtk::Application) {
         stop_button.connect_clicked(move |_| {
             if let Some(process) = child.borrow().as_ref() {
                 // The sync command handles SIGINT and deactivates the Entertainment area.
+                // SAFETY: process.id() is the PID of the live child process managed above.
                 let result = unsafe { libc::kill(process.id() as i32, libc::SIGINT) };
                 if result == 0 {
                     status.set_text("Stopping synchronisation…");
@@ -249,6 +250,7 @@ fn build_ui(app: &gtk::Application) {
         let child = child.clone();
         window.connect_close_request(move |_| {
             if let Some(process) = child.borrow().as_ref() {
+                // SAFETY: process.id() is the PID of the live child process managed above.
                 unsafe { libc::kill(process.id() as i32, libc::SIGINT); }
             }
             gtk::glib::Propagation::Proceed
