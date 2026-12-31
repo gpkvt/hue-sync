@@ -1,0 +1,42 @@
+# Architecture
+
+[Documentation index](README.md)
+
+Hue Sync is a Rust application with two executable front ends over a shared library:
+
+- `hue-sync` provides Bridge setup, audio diagnostics and the streaming loop.
+- `hue-sync-gui` is a GTK4 desktop interface that invokes the CLI for Bridge operations and playback.
+
+The shared library is divided into focused modules under `src/`.
+
+## Audio path
+
+`audio.rs` captures PCM through the PulseAudio-compatible interface exposed by PipeWire. The default source is the monitor of the default output; no microphone input is requested.
+
+The capture format is 48 kHz stereo floating-point PCM. Frames are converted to mono before analysis. For application capture, the routing layer uses `pactl` to create a private null sink, moves matching sink inputs to it, and creates a loopback to the default output. It records original sink assignments and attempts to restore them when the routing object is dropped.
+
+## Analysis and colour mapping
+
+`analysis.rs` computes audio features from frames using FFT and level/transient analysis. Features include overall level, bass, midrange, treble and beat/transient strength.
+
+`color.rs` maps those features to RGB output. Intensity affects saturation and brightness scales output. The sync loop smooths changes using reaction speed. Distribution and colour-range settings rotate hue across Entertainment channels; shared-colour mode intentionally does not apply channel separation.
+
+## Bridge control and transport
+
+`bridge.rs` discovers local Bridges using mDNS, Philips' discovery endpoint as a fallback, and legacy SSDP. Pairing requests a Bridge application key and Entertainment client key after the physical link button is pressed. The Bridge API lists Entertainment areas and activates or deactivates the selected area.
+
+`stream.rs` encodes HueStream v2 packets with the selected Entertainment-area identifier and per-channel RGB values.
+
+`dtls.rs` establishes a DTLS 1.2 PSK connection to the Bridge Entertainment endpoint and sends encoded UDP datagrams. The application key is the PSK identity; the client key is decoded for the PSK.
+
+## Runtime lifecycle
+
+The CLI loads configuration and validates the selected Bridge and area. It creates audio capture before activating the Entertainment area, so missing audio prerequisites do not leave the area active. An RAII guard attempts to deactivate the area when the streaming function exits.
+
+During playback, the process checks configuration every 150 ms, refreshes application routing every 500 ms, analyses frames and sends channel colours. Ctrl+C requests an orderly exit.
+
+The GUI stores preferences immediately. Foreground sync is managed as a child process; the optional systemd user service runs the same CLI independently. The GUI prevents enabling service mode while its foreground sync child is running.
+
+## Tests
+
+Unit tests cover configuration defaults and validation, Bridge address and response parsing, audio application identity matching, audio analysis, colour mapping and HueStream packet encoding. The default test suite does not require a physical Hue Bridge.
