@@ -316,16 +316,10 @@ fn build_ui(app: &gtk::Application) {
         let status = status.clone();
         let stop_button = stop_button.clone();
         let start_button = start_button.clone();
-        let intensity_scale = intensity_scale.clone();
-        let brightness_scale = brightness_scale.clone();
-        let range_scale = range_scale.clone();
-        let distribution = distribution.clone();
-        let speed_scale = speed_scale.clone();
         start_button.clone().connect_clicked(move |_| {
             let status_done = status.clone();
             let stop_done = stop_button.clone();
             let start_done = start_button.clone();
-            let _ = (&intensity_scale, &brightness_scale, &range_scale, &distribution, &speed_scale);
             let started = run_command(&child, &status, vec!["sync".into()], "Starting audio-to-light synchronisation…", move |output| {
                 stop_done.set_sensitive(false);
                 start_done.set_sensitive(true);
