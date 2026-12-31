@@ -3,9 +3,12 @@ use hue_sync::{
     AnalyzerConfig, AudioAnalyzer,
     audio::SystemAudioCapture,
     bridge::{HueBridgeClient, discover},
+    color::music_color,
     config::AppConfig,
+    dtls::HueDtlsStreamer,
 };
 use std::net::IpAddr;
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use std::time::Duration;
 use tracing_subscriber::EnvFilter;
 
@@ -17,6 +20,7 @@ fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("audio-test") => audio_test(),
+        Some("sync") => run_sync(),
         Some("discover") => discover_bridges(),
         Some("pair") => pair(args.next()),
         Some("areas") => list_areas(),
@@ -38,6 +42,7 @@ fn print_help() {
     println!("  hue-sync areas                List configured Entertainment areas");
     println!("  hue-sync select-area <id>     Select the Entertainment area to use");
     println!("  hue-sync audio-test           Capture system output and show audio levels");
+    println!("  hue-sync sync                 Synchronise the selected Hue area with system audio");
     println!("  hue-sync --help               Show this help");
 }
 
@@ -136,4 +141,72 @@ fn audio_test() -> Result<()> {
             );
         }
     }
+}
+
+struct EntertainmentGuard {
+    bridge: HueBridgeClient,
+    app_key: String,
+    area_id: String,
+}
+
+impl Drop for EntertainmentGuard {
+    fn drop(&mut self) {
+        if let Err(error) = self.bridge.set_entertainment_stream(&self.app_key, &self.area_id, false) {
+            eprintln!("Could not stop Hue Entertainment stream cleanly: {error:#}");
+        }
+    }
+}
+
+fn run_sync() -> Result<()> {
+    const FRAME_SIZE: usize = 2048;
+
+    let config = AppConfig::load()?;
+    let credentials = config.hue.as_ref()
+        .context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
+    let area_id = config.entertainment_area.as_deref()
+        .context("no Entertainment area selected; run hue-sync areas and hue-sync select-area <id>")?;
+
+    let bridge = HueBridgeClient::new(credentials.bridge)?;
+    let areas = bridge.entertainment_areas(&credentials.app_key)?;
+    let area = areas.iter().find(|area| area.id == area_id)
+        .context("the selected Entertainment area no longer exists on the Hue Bridge")?;
+    let channels: Vec<u8> = area.channels.iter().map(|channel| channel.channel_id).collect();
+    anyhow::ensure!(!channels.is_empty(), "selected Entertainment area has no stream channels");
+
+    // Start audio capture before activating the area, so a missing audio server
+    // cannot leave the Hue Bridge in streaming mode.
+    let mut capture = SystemAudioCapture::start()?;
+    let mut analyser = AudioAnalyzer::new(AnalyzerConfig::default())?;
+
+    bridge.set_entertainment_stream(&credentials.app_key, area_id, true)?;
+    let _guard = EntertainmentGuard {
+        bridge: bridge.clone(),
+        app_key: credentials.app_key.clone(),
+        area_id: area_id.to_owned(),
+    };
+
+    let mut streamer = HueDtlsStreamer::connect(
+        credentials.bridge,
+        &credentials.app_key,
+        &credentials.client_key,
+        area_id,
+    )?;
+
+    let running = Arc::new(AtomicBool::new(true));
+    let signal_running = Arc::clone(&running);
+    ctrlc::set_handler(move || signal_running.store(false, Ordering::SeqCst))
+        .context("could not install Ctrl+C handler")?;
+
+    println!("Synchronising audio with Hue area: {}", area.name);
+    println!("Press Ctrl+C to stop.");
+
+    while running.load(Ordering::SeqCst) {
+        let samples = capture.read_mono_frame(FRAME_SIZE)?;
+        let features = analyser.process(&samples)?;
+        let color = music_color(features, 1.0, 1.0);
+        streamer.send_uniform(&channels, color)?;
+    }
+
+    println!("Stopping Hue Entertainment stream...");
+    Ok(())
 }
