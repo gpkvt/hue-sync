@@ -169,6 +169,9 @@ fn header_value<'a>(response: &'a str, name: &str) -> Option<&'a str> {
 }
 
 fn verify_hue_bridge(url: &Url, address: IpAddr) -> bool {
+    if !is_local_address(address) {
+        return false;
+    }
     let Ok(client) = Client::builder().timeout(Duration::from_secs(2)).build() else {
         return false;
     };
