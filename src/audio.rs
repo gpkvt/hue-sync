@@ -51,6 +51,7 @@ struct ApplicationRouting {
     binary: String,
     sink_name: String,
     module_id: String,
+    loopback_module_id: String,
     original_sinks: HashMap<u32, u32>,
 }
 
@@ -58,10 +59,28 @@ impl ApplicationRouting {
     fn new(binary: &str) -> Result<Self> {
         let module_id = pactl(&["load-module", "module-null-sink", "sink_name=hue_sync_capture", "sink_properties=device.description=HueSyncCapture"])?.trim().to_string();
         if module_id.is_empty() { bail!("PulseAudio did not return a virtual sink module ID"); }
+        let default_sink = match pactl(&["get-default-sink"]) {
+            Ok(sink) => sink.trim().to_string(),
+            Err(error) => {
+                let _ = pactl(&["unload-module", &module_id]);
+                return Err(error);
+            }
+        };
+        let loopback_module_id = match pactl(&[
+            "load-module", "module-loopback", "source=hue_sync_capture.monitor",
+            &format!("sink={default_sink}"), "latency_msec=20",
+        ]) {
+            Ok(id) => id.trim().to_string(),
+            Err(error) => {
+                let _ = pactl(&["unload-module", &module_id]);
+                return Err(error.context("could not keep selected application audio audible through the default output"));
+            }
+        };
         let mut routing = Self {
             binary: binary.to_string(),
             sink_name: "hue_sync_capture".to_string(),
             module_id,
+            loopback_module_id,
             original_sinks: HashMap::new(),
         };
         routing.refresh()?;
@@ -99,6 +118,7 @@ impl Drop for ApplicationRouting {
         for (input, sink) in &self.original_sinks {
             let _ = pactl(&["move-sink-input", &input.to_string(), &sink.to_string()]);
         }
+        let _ = pactl(&["unload-module", &self.loopback_module_id]);
         let _ = pactl(&["unload-module", &self.module_id]);
     }
 }
