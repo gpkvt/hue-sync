@@ -94,9 +94,9 @@ fn build_ui(app: &gtk::Application) {
         .transient_for(&window)
         .modal(false)
         .default_width(520)
-        .default_height(560)
+        .default_height(520)
         .build();
-    let settings_root = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    let settings_root = gtk::Box::new(gtk::Orientation::Vertical, 6);
     settings_root.set_margin_top(10);
     settings_root.set_margin_bottom(10);
     settings_root.set_margin_start(12);
