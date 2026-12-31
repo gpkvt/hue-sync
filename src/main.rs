@@ -26,6 +26,7 @@ fn main() -> Result<()> {
             let mut brightness = 1.0_f32;
             let mut color_range = 360.0_f32;
             let mut distribution = "spectrum".to_string();
+            let mut speed = 0.5_f32;
             while let Some(argument) = args.next() {
                 match argument.as_str() {
                     "--intensity" => {
@@ -35,6 +36,7 @@ fn main() -> Result<()> {
                     "--brightness" => brightness = args.next().context("missing value for --brightness")?.parse().context("invalid brightness")?,
                     "--color-range" => color_range = args.next().context("missing value for --color-range")?.parse().context("invalid color range")?,
                     "--distribution" => distribution = args.next().context("missing value for --distribution")?,
+                    "--speed" => speed = args.next().context("missing value for --speed")?.parse().context("invalid reaction speed")?,
                     other => anyhow::bail!("unknown sync option: {other}"),
                 }
             }
@@ -42,7 +44,8 @@ fn main() -> Result<()> {
             anyhow::ensure!((0.0..=1.0).contains(&brightness), "--brightness must be between 0 and 1");
             anyhow::ensure!((0.0..=360.0).contains(&color_range), "--color-range must be between 0 and 360");
             anyhow::ensure!(["same", "alternate", "spectrum"].contains(&distribution.as_str()), "distribution must be same, alternate, or spectrum");
-            run_sync(intensity, brightness, color_range, &distribution)
+            anyhow::ensure!((0.0..=1.0).contains(&speed), "--speed must be between 0 and 1");
+            run_sync(intensity, brightness, color_range, &distribution, speed)
         },
         Some("discover") => discover_bridges(),
         Some("pair") => pair(args.next()),
@@ -65,7 +68,7 @@ fn print_help() {
     println!("  hue-sync areas                List configured Entertainment areas");
     println!("  hue-sync select-area <id>     Select the Entertainment area to use");
     println!("  hue-sync audio-test           Capture system output and show audio levels");
-    println!("  hue-sync sync [--intensity 0..1] [--brightness 0..1] [--color-range 0..360] [--distribution same|alternate|spectrum]  Synchronise the selected Hue area with system audio");
+    println!("  hue-sync sync [--intensity 0..1] [--brightness 0..1] [--color-range 0..360] [--distribution same|alternate|spectrum] [--speed 0..1]  Synchronise the selected Hue area with system audio");
     println!("  hue-sync --help               Show this help");
 }
 
@@ -181,7 +184,7 @@ impl Drop for EntertainmentGuard {
     }
 }
 
-fn run_sync(intensity: f32, brightness: f32, color_range: f32, distribution: &str) -> Result<()> {
+fn run_sync(intensity: f32, brightness: f32, color_range: f32, distribution: &str, speed: f32) -> Result<()> {
     const FRAME_SIZE: usize = 2048;
 
     let config = AppConfig::load()?;
@@ -221,13 +224,21 @@ fn run_sync(intensity: f32, brightness: f32, color_range: f32, distribution: &st
     ctrlc::set_handler(move || signal_running.store(false, Ordering::SeqCst))
         .context("could not install Ctrl+C handler")?;
 
+    let mut previous_color: Option<Rgb> = None;
     println!("Synchronising audio with Hue area: {}", area.name);
     println!("Press Ctrl+C to stop.");
 
     while running.load(Ordering::SeqCst) {
         let samples = capture.read_mono_frame(FRAME_SIZE)?;
         let features = analyser.process(&samples)?;
-        let color = music_color(features, intensity, brightness);
+        let target = music_color(features, intensity, brightness);
+        let blend = 0.02 + speed * 0.98;
+        let color = previous_color.map_or(target, |previous| Rgb {
+            red: (previous.red as f32 + (target.red as f32 - previous.red as f32) * blend).round() as u8,
+            green: (previous.green as f32 + (target.green as f32 - previous.green as f32) * blend).round() as u8,
+            blue: (previous.blue as f32 + (target.blue as f32 - previous.blue as f32) * blend).round() as u8,
+        });
+        previous_color = Some(color);
         let colors: Vec<ChannelColor> = channels.iter().enumerate().map(|(index, &channel_id)| {
             let fraction = match distribution {
                 "alternate" => if index % 2 == 0 { 0.0 } else { 0.5 },
