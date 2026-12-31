@@ -132,8 +132,8 @@ mod tests {
     }
 
     #[test]
-    fn output_is_bounded() {
-        let color = music_color(features(10.0, 10.0, 10.0), 10.0, 10.0);
-        assert!(color.red <= 255 && color.green <= 255 && color.blue <= 255);
+    fn out_of_range_controls_are_clamped() {
+        let input = features(10.0, 10.0, 10.0);
+        assert_eq!(music_color(input, 10.0, 10.0), music_color(input, 1.0, 1.0));
     }
 }
