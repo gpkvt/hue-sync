@@ -105,23 +105,6 @@ fn decode_client_key(value: &str) -> Result<Vec<u8>> {
     Ok(decoded)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn decodes_hue_client_key() {
-        assert_eq!(decode_client_key("00112233445566778899aabbccddeeff").unwrap(),
-            vec![0, 17, 34, 51, 68, 85, 102, 119, 136, 153, 170, 187, 204, 221, 238, 255]);
-    }
-
-    #[test]
-    fn rejects_invalid_client_keys() {
-        assert!(decode_client_key("not-a-key").is_err());
-        assert!(decode_client_key("00112233445566778899aabbccddeefg").is_err());
-    }
-}
-
 /// Adapts a connected UDP socket to OpenSSL's read/write interface while
 /// preserving datagram boundaries: each read receives one datagram and each
 /// write sends one datagram.
@@ -142,3 +125,21 @@ impl Write for DatagramSocket {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_hue_client_key() {
+        assert_eq!(decode_client_key("00112233445566778899aabbccddeeff").unwrap(),
+            vec![0, 17, 34, 51, 68, 85, 102, 119, 136, 153, 170, 187, 204, 221, 238, 255]);
+    }
+
+    #[test]
+    fn rejects_invalid_client_keys() {
+        assert!(decode_client_key("not-a-key").is_err());
+        assert!(decode_client_key("00112233445566778899aabbccddeefg").is_err());
+    }
+}
+
