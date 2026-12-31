@@ -228,6 +228,14 @@ fn build_ui(app: &gtk::Application) {
     close_to_tray_check.set_active(saved_settings.close_to_tray);
     root.append(&close_to_tray_check);
 
+    let service_enabled = Rc::new(Cell::new(systemd_service_enabled()));
+    let service_active = Rc::new(Cell::new(systemd_service_active()));
+    let service_check = gtk::CheckButton::with_label("Run as a systemd user service (start now and at login)");
+    service_check.set_active(service_enabled.get());
+    service_check.set_sensitive(systemd_service_installed());
+    service_check.set_tooltip_text(Some("Runs independently of this window and starts automatically when you log in."));
+    root.append(&service_check);
+
     let speed_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let speed_label = gtk::Label::new(Some("Reaction speed"));
     speed_label.set_width_chars(13);
@@ -277,6 +285,32 @@ fn build_ui(app: &gtk::Application) {
             close_to_tray.set(enabled);
             if let Err(error) = update_setting(|settings| settings.close_to_tray = enabled) {
                 status.set_text(&format!("Could not save close-to-tray preference: {error}"));
+            }
+        });
+    }
+
+    {
+        let status = status.clone();
+        let service_enabled = service_enabled.clone();
+        let service_active = service_active.clone();
+        let start_button = start_button.clone();
+        let stop_button = stop_button.clone();
+        service_check.connect_toggled(move |check| {
+            let enable = check.is_active();
+            let result = if enable { systemctl_user(&["enable", "--now", "hue-sync.service"]) }
+                         else { systemctl_user(&["disable", "--now", "hue-sync.service"]) };
+            match result {
+                Ok(()) => {
+                    service_enabled.set(enable);
+                    service_active.set(enable);
+                    start_button.set_sensitive(!enable);
+                    stop_button.set_sensitive(enable);
+                    status.set_text(if enable { "Hue Sync service started and enabled for login." } else { "Hue Sync service stopped and disabled." });
+                }
+                Err(error) => {
+                    check.set_active(service_enabled.get());
+                    status.set_text(&format!("Could not change systemd service: {error}"));
+                }
             }
         });
     }
@@ -492,7 +526,16 @@ fn build_ui(app: &gtk::Application) {
         let status = status.clone();
         let stop_button = stop_button.clone();
         let start_button = start_button.clone();
+        let service_enabled = service_enabled.clone();
+        let service_active = service_active.clone();
         start_button.clone().connect_clicked(move |_| {
+            if service_enabled.get() {
+                match systemctl_user(&["start", "hue-sync.service"]) {
+                    Ok(()) => { service_active.set(true); start_button.set_sensitive(false); stop_button.set_sensitive(true); status.set_text("Hue Sync systemd service started."); }
+                    Err(error) => status.set_text(&format!("Could not start Hue Sync service: {error}")),
+                }
+                return;
+            }
             let status_done = status.clone();
             let stop_done = stop_button.clone();
             let start_done = start_button.clone();
@@ -517,7 +560,18 @@ fn build_ui(app: &gtk::Application) {
     {
         let child = child.clone();
         let status = status.clone();
+        let service_enabled = service_enabled.clone();
+        let service_active = service_active.clone();
+        let start_button = start_button.clone();
+        let stop_button = stop_button.clone();
         stop_button.connect_clicked(move |_| {
+            if service_enabled.get() {
+                match systemctl_user(&["stop", "hue-sync.service"]) {
+                    Ok(()) => { service_active.set(false); start_button.set_sensitive(true); stop_button.set_sensitive(false); status.set_text("Hue Sync systemd service stopped."); }
+                    Err(error) => status.set_text(&format!("Could not stop Hue Sync service: {error}")),
+                }
+                return;
+            }
             if let Some(process) = child.borrow().as_ref() {
                 // The sync command handles SIGINT and deactivates the Entertainment area.
                 // SAFETY: process.id() is the PID of the live child process managed above.
@@ -741,6 +795,31 @@ fn parse_areas(output: &str) -> Vec<Area> {
             selected: raw_name.starts_with("* "),
         })
     }).collect()
+}
+
+fn systemctl_user(args: &[&str]) -> anyhow::Result<()> {
+    let output = Command::new("systemctl").arg("--user").args(args).output()
+        .map_err(|error| anyhow::anyhow!("could not run systemctl: {error}"))?;
+    if !output.status.success() {
+        anyhow::bail!("systemctl {} failed: {}", args.join(" "), String::from_utf8_lossy(&output.stderr).trim());
+    }
+    Ok(())
+}
+
+fn systemd_service_installed() -> bool {
+    let _ = systemctl_user(&["daemon-reload"]);
+    Command::new("systemctl").args(["--user", "cat", "hue-sync.service"])
+        .stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+
+fn systemd_service_enabled() -> bool {
+    Command::new("systemctl").args(["--user", "is-enabled", "--quiet", "hue-sync.service"])
+        .stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+
+fn systemd_service_active() -> bool {
+    Command::new("systemctl").args(["--user", "is-active", "--quiet", "hue-sync.service"])
+        .stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
 fn cli_command() -> Command {
