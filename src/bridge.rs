@@ -159,11 +159,7 @@ pub fn discover(timeout: Duration) -> Result<Vec<IpAddr>> {
                 let remaining = deadline.saturating_duration_since(Instant::now());
                 match receiver.recv_timeout(remaining.min(Duration::from_millis(250))) {
                     Ok(ServiceEvent::ServiceResolved(service)) => {
-                        for address in service.get_addresses() {
-                            let address = match address {
-                                mdns_sd::ScopedIp::V4(ip) => IpAddr::V4(ip.into()),
-                                mdns_sd::ScopedIp::V6(ip) => IpAddr::V6(ip.into()),
-                            };
+                        for &address in service.get_addresses() {
                             if is_local_address(address) && !bridges.contains(&address) {
                                 bridges.push(address);
                             }
