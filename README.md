@@ -1,42 +1,50 @@
 # Hue Sync for Linux
 
-A native Linux application that synchronises Philips Hue Entertainment lights with
-the audio playing on the computer.
+A native Linux application that synchronises Philips Hue Entertainment lights
+with audio playing on your computer. It includes a GTK4 desktop interface and
+a command-line tool.
 
-## Current implementation
+## Features
 
-- [x] FFT audio analysis: bass, midrange, treble, RMS level and transient strength.
-- [x] Music-reactive RGB colour mapping.
-- [x] System-output capture through PipeWire's PulseAudio compatibility server.
-- [x] Hue Bridge discovery, pairing, and Entertainment-area selection.
-- [x] HueStream v2 RGB packet encoding.
-- [x] DTLS 1.2 PSK transport and Entertainment stream activation.
-- [x] CLI for discovery, pairing, diagnostics, area selection, and synchronisation.
-- [x] GTK4 desktop interface for Bridge setup, start/stop controls, and adjustable music response.
+- Captures system audio through PipeWire's PulseAudio compatibility server;
+  it does not use the microphone.
+- Can capture an individual application. Its audio stream is temporarily
+  routed through a private monitor for analysis, then restored when syncing
+  stops. Newly started matching streams are detected while syncing.
+- Analyses bass, midrange, treble, overall level and transients using FFT and
+  RMS processing.
+- Streams music-reactive RGB colours to a Hue Entertainment area using
+  HueStream v2 over DTLS 1.2 PSK.
+- Discovers and pairs with Hue Bridges, and lists and selects Entertainment
+  areas.
+- Saves Bridge credentials and preferences in the user's configuration
+  directory with owner-only permissions.
+- Applies lighting and audio-source setting changes live while synchronisation
+  is running.
 
-Audio capture defaults to the system output monitor, not the microphone. Settings
-can select an individual application with an active audio stream. For app capture,
-the application stream is temporarily moved to a private PulseAudio-compatible
-null sink; its previous sink is restored when syncing stops. Application streams
-that start while syncing are detected and routed as well. Audio is read as 48 kHz
-stereo float PCM through PipeWire PulseAudio compatibility, then downmixed for analysis. Hue Bridge credentials are stored in the user's
-configuration directory with owner-only permissions.
+### Lighting controls
 
-The desktop interface is a lightweight GTK4 front end to the existing CLI and
-sync engine. It provides Bridge discovery, pairing, Entertainment-area
-refresh/selection in a main window, sync start/stop, application audio
-source selection, reaction intensity, reaction speed, light brightness, colour
-range, bulb colour distribution, and an optional close-to-tray background mode. Bridge discovery, pairing and Entertainment-area selection remain in a separate Settings window. Reaction intensity now
-controls colour saturation, brightness scales the complete output level, and the
-bass/mid/treble balance drives the hue. Reaction speed controls temporal
-interpolation. Distribution modes are **All bulbs same colour**, **Alternate
-colours**, and **Spectrum across bulbs**; colour range controls the maximum hue
-separation between bulbs in the latter two modes. The CLI remains available for scripting and diagnostics and reads the same saved
-settings as the desktop application. Use `hue-sync audio-apps` to list active
-audio applications.
+The main window provides the live audio and lighting controls:
 
-The DTLS transport uses the system OpenSSL library. The audio-to-light path has
-been verified against a physical Hue Bridge and Entertainment area.
+- **Reaction intensity** adjusts colour saturation.
+- **Brightness** scales the light output.
+- **Reaction speed** controls how quickly lights follow audio changes.
+- **Colour range** sets the maximum hue separation between bulbs when using
+  multi-colour distribution.
+- **Bulb colour distribution** offers **All bulbs same colour**,
+  **Alternate colours**, and **Spectrum across bulbs**.
+- **Audio source** selects system output or an individual active application.
+
+The Bridge setup controls—discovery, pairing and Entertainment-area
+selection—are kept in the separate Settings window.
+
+### Background operation
+
+Enable **Close to system tray and keep running in the background** in Settings
+to make the main window's close button hide the application instead of exiting.
+The tray menu provides **Show Hue Sync** and **Quit**. Choosing Quit stops active
+synchronisation and exits. This requires a StatusNotifierItem-compatible tray
+host in the desktop session.
 
 ## Requirements
 
@@ -46,12 +54,21 @@ On Pop!_OS / Ubuntu, install the distribution packages:
 sudo apt install cargo rustc rust-clippy pulseaudio-utils pipewire-pulse libssl-dev pkg-config libgtk-4-dev
 ```
 
-The desktop session must be running PipeWire with its PulseAudio compatibility
-service and a StatusNotifierItem-compatible tray host. Rust 1.80 or newer is
-required by the tray integration. GTK4 is linked from the distribution; no
-upstream binaries are downloaded or installed by the project.
+Requirements:
 
-## Build and install
+- Rust 1.80 or newer.
+- GTK4 development libraries.
+- PipeWire with its PulseAudio compatibility service (pipewire-pulse).
+- A running graphical desktop session. A StatusNotifierItem-compatible tray
+  host is needed for the optional tray feature.
+- OpenSSL development libraries for the DTLS transport.
+
+The project links against system GTK4 and OpenSSL libraries. It does not
+download or install upstream binary toolchains.
+
+## Build, test and install
+
+From the repository root:
 
 ```sh
 make
@@ -60,32 +77,41 @@ make lint
 make install
 ```
 
-The default install location is ~/.local. The CLI and GUI are installed to ~/.local/bin, the desktop launcher to
-~/.local/share/applications, and the scalable application icon to
-~/.local/share/icons/hicolor/scalable/apps. `make uninstall` removes all four installed components. Override PREFIX to
-choose another location.
+By default, make install installs to ~/.local:
 
-Launch **Hue Sync** from the COSMIC application launcher, or run:
+| Component | Install location |
+| --- | --- |
+| CLI and GUI executables | ~/.local/bin/ |
+| Desktop launcher | ~/.local/share/applications/org.gpkvt.HueSync.desktop |
+| Scalable application icon | ~/.local/share/icons/hicolor/scalable/apps/org.gpkvt.HueSync.svg |
+
+The launcher is named **Hue Sync** and should appear in the desktop application
+launcher. You can also start the GUI from a terminal:
 
 ```sh
 hue-sync-gui
 ```
 
+To install under another prefix, pass it to Make:
+
+```sh
+make install PREFIX=/usr/local
+```
+
+Use make uninstall with the same prefix to remove the two executables,
+desktop launcher and icon. Use make clean to remove Cargo build artifacts.
+
 ## Set up the Hue Bridge
 
-1. Create an Entertainment area in the Philips Hue app and assign the lights.
-2. Open Hue Sync and click **Discover**.
-3. Select or enter the Bridge address, then click **Pair with Bridge**.
-4. Press the physical link button when the interface prompts you.
-5. Refresh Entertainment areas and select the area to use.
+1. In the Philips Hue app, create an Entertainment area and assign the lights.
+2. Open Hue Sync and open **Settings**.
+3. Discover the Bridge or enter its address.
+4. Start pairing, then press the physical link button on the Bridge when
+   prompted. The pairing process waits for the button press.
+5. Refresh the Entertainment-area list and select the area to use.
+6. Return to the main window and start synchronisation.
 
-Bridge discovery, pairing and Entertainment-area selection are available in the
-application Settings window; the audio and lighting controls are directly in the
-main window. Enable **Close to system tray and keep running in the
-background** there to make the window close button hide Hue Sync instead of exiting.
-The StatusNotifierItem tray menu provides **Show Hue Sync** and **Quit**; quitting
-explicitly stops active synchronisation. The preference is saved between launches.
-The same setup is available from the CLI:
+The CLI can also be used for Bridge setup:
 
 ```sh
 hue-sync discover
@@ -96,17 +122,19 @@ hue-sync select-area <area-id>
 
 ## Run
 
-Start audio playing through the normal desktop output, then click **Start
-syncing** in the desktop app. Stop with **Stop**; the app sends SIGINT to the
-sync process so it can deactivate the Entertainment stream cleanly.
+Start audio playing through the selected desktop output or application, then
+click **Start syncing** in the GUI. Click **Stop** to end synchronisation; the
+application deactivates the Entertainment stream cleanly.
 
-The CLI is also available:
+The CLI is available for diagnostics and scripting:
 
 ```sh
 hue-sync sync
 hue-sync audio-test
 hue-sync audio-apps
 ```
+
+The CLI and GUI use the same saved synchronisation settings.
 
 ## Development
 
@@ -115,10 +143,12 @@ make test
 make lint
 ```
 
-GitHub Actions runs tests and Clippy on pushes to main and pull requests.
+GitHub Actions runs the Rust checks, tests and Clippy on pushes to main and
+pull requests.
 
-## Status
+## Project status
 
-The physical Bridge/audio streaming path is working. The GTK4 desktop interface keeps Bridge setup in a separate Settings window; the
-main window contains playback and all live audio/lighting controls. Settings are saved and
-applied live, including switching the selected audio source during playback.
+The audio-to-light streaming path has been tested with a physical Hue Bridge
+and Entertainment area. The GTK4 interface provides Bridge setup, playback
+controls, live lighting/audio configuration, persistent settings and optional
+tray operation.
