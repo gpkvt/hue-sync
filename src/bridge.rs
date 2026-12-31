@@ -180,7 +180,14 @@ fn verify_hue_bridge(url: &Url, address: IpAddr) -> bool {
 
     let looks_like_hue = description.to_ascii_lowercase().contains("philips hue")
         || description.to_ascii_lowercase().contains("signify");
-    looks_like_hue && (address.is_private() || address.is_loopback() || address.is_link_local())
+    let is_local = match address {
+        IpAddr::V4(ip) => ip.is_private() || ip.is_loopback() || ip.is_link_local(),
+        IpAddr::V6(ip) => {
+            let first = ip.segments()[0];
+            ip.is_loopback() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+        }
+    };
+    looks_like_hue && is_local
 }
 
 #[cfg(test)]
