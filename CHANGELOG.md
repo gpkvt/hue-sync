@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to Hue Sync are documented here. This project follows [Semantic Versioning](https://semver.org/). The `Cargo.toml` package version is authoritative for releases.
+
+## Unreleased
+
+### Added
+
+- GTK4 desktop application alongside the command-line interface.
+- Hue Bridge discovery, pairing with a visible 30-second physical link-button window, and Entertainment-area selection.
+- Music-reactive Hue Entertainment streaming using HueStream v2 over DTLS 1.2 PSK.
+- PipeWire/PulseAudio-compatible system-output capture and individual application audio capture.
+- FFT-based bass, midrange, treble, level and transient analysis.
+- Live controls for reaction intensity, brightness, colour range, colour distribution, reaction speed and audio source.
+- Persistent per-user TOML settings with owner-only directory and file permissions.
+- Optional StatusNotifierItem tray operation.
+- Optional systemd user service with login startup.
+- Makefile build, test, lint, install and uninstall targets.
+- GitHub Actions CI and manually runnable/tag-triggered SemVer release workflow.
+- Scalable application icon and desktop launcher.
+
+### Changed
+
+- Application audio selection recognises PipeWire clients that expose an application ID or name without a process-binary property.
+- Runtime settings are reloaded while syncing so lighting preferences can be changed without restarting playback.
+
+### Documentation
+
+- Added user, configuration, CLI, architecture, security, troubleshooting and development guides.
+- Added contribution, security, support, accessibility and community policies.
