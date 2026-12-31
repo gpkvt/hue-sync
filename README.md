@@ -12,7 +12,7 @@ the audio playing on the computer.
 - [x] HueStream v2 RGB packet encoding.
 - [x] DTLS 1.2 PSK transport and Entertainment stream activation.
 - [x] CLI for discovery, pairing, diagnostics, area selection, and synchronisation.
-- [x] GTK4 desktop interface for Bridge setup, start/stop controls, and adjustable reaction intensity.
+- [x] GTK4 desktop interface for Bridge setup, start/stop controls, and adjustable music response.
 
 The audio capture uses the default output monitor, not the microphone. It reads
 48 kHz stereo float PCM through the PulseAudio protocol provided by PipeWire,
@@ -20,14 +20,17 @@ then downmixes it for analysis. Hue Bridge credentials are stored in the user's
 configuration directory with owner-only permissions.
 
 The desktop interface is a lightweight GTK4 front end to the existing CLI and
-sync engine. It does not duplicate or alter the audio/DTLS implementation.
-It provides Bridge discovery, pairing, Entertainment-area refresh/selection,
-sync start/stop, reaction intensity, reaction speed, light brightness, colour range, and bulb
-colour distribution. Distribution modes are **All bulbs same colour**,
-**Alternate colours**, and **Spectrum across bulbs**. Colour range controls the
-maximum hue separation between bulbs. The CLI exposes the same settings through
-`--intensity`, `--speed`, `--brightness`, `--color-range`, and `--distribution` (`same`,
-`alternate`, or `spectrum`). The CLI remains available for scripting and diagnostics.
+sync engine. It provides Bridge discovery, pairing, Entertainment-area
+refresh/selection, sync start/stop, reaction intensity, reaction speed, light
+brightness, colour range, and bulb colour distribution. Reaction intensity now
+controls colour saturation, brightness scales the complete output level, and the
+bass/mid/treble balance drives the hue. Reaction speed controls temporal
+interpolation. Distribution modes are **All bulbs same colour**, **Alternate
+colours**, and **Spectrum across bulbs**; colour range controls the maximum hue
+separation between bulbs in the latter two modes. The CLI exposes the same
+settings through `--intensity`, `--speed`, `--brightness`, `--color-range`, and
+`--distribution` (`same`, `alternate`, or `spectrum`). The CLI remains available
+for scripting and diagnostics.
 
 The DTLS transport uses the system OpenSSL library. The audio-to-light path has
 been verified against a physical Hue Bridge and Entertainment area.
