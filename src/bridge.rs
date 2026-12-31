@@ -2,6 +2,7 @@
 
 use anyhow::{Context, Result, bail};
 use reqwest::blocking::Client;
+use mdns_sd::{ServiceDaemon, ServiceEvent};
 use url::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -146,8 +147,73 @@ impl HueBridgeClient {
     }
 }
 
-/// Discover Hue Bridges on the local network using UPnP SSDP.
+/// Discover Hue Bridges using mDNS, Philips' discovery service, and legacy SSDP.
 pub fn discover(timeout: Duration) -> Result<Vec<IpAddr>> {
+    let mut bridges = Vec::new();
+
+    // Current Hue Bridges advertise the _hue._tcp DNS-SD service.
+    if let Ok(mdns) = ServiceDaemon::new() {
+        if let Ok(receiver) = mdns.browse("_hue._tcp.local.") {
+            let deadline = Instant::now() + timeout;
+            while Instant::now() < deadline {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                match receiver.recv_timeout(remaining.min(Duration::from_millis(250))) {
+                    Ok(ServiceEvent::ServiceResolved(service)) => {
+                        for address in service.get_addresses() {
+                            let address = match address {
+                                mdns_sd::ScopedIp::V4(ip) => IpAddr::V4(ip.into()),
+                                mdns_sd::ScopedIp::V6(ip) => IpAddr::V6(ip.into()),
+                            };
+                            if is_local_address(address) && !bridges.contains(&address) {
+                                bridges.push(address);
+                            }
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(_) => {}
+                }
+            }
+        }
+        let _ = mdns.shutdown();
+    }
+
+    // Philips' cloud discovery endpoint returns only Bridges registered from
+    // the caller's public IP. It may return an empty list when the Bridge is
+    // offline from the cloud or has not registered, so this is a fallback.
+    let cloud_client = Client::builder().timeout(Duration::from_secs(3)).build();
+    if let Ok(client) = cloud_client {
+        if let Ok(response) = client.get("https://discovery.meethue.com/").send() {
+            if let Ok(entries) = response.error_for_status().and_then(|response| response.json::<Vec<CloudBridge>>()) {
+                for entry in entries {
+                    if let Ok(address) = entry.internalipaddress.parse::<IpAddr>() {
+                        if is_local_address(address) && !bridges.contains(&address) {
+                            bridges.push(address);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Keep SSDP as a compatibility fallback for older Bridge firmware.
+    if let Ok(legacy) = discover_ssdp(timeout) {
+        for address in legacy {
+            if !bridges.contains(&address) {
+                bridges.push(address);
+            }
+        }
+    }
+
+    bridges.sort();
+    Ok(bridges)
+}
+
+#[derive(Deserialize)]
+struct CloudBridge {
+    internalipaddress: String,
+}
+
+fn discover_ssdp(timeout: Duration) -> Result<Vec<IpAddr>> {
     let socket = UdpSocket::bind("0.0.0.0:0")
         .context("could not open a UDP socket for local Hue Bridge discovery")?;
     socket.set_read_timeout(Some(Duration::from_millis(250)))?;
@@ -187,7 +253,6 @@ pub fn discover(timeout: Duration) -> Result<Vec<IpAddr>> {
         }
     }
 
-    bridges.sort();
     Ok(bridges)
 }
 
