@@ -9,6 +9,8 @@ description = "Synchronise Philips Hue Entertainment lights with Linux system au
 [dependencies]
 anyhow = "1.0"
 ctrlc = "3.4"
+gtk4 = "0.9"
+libc = "0.2"
 mdns-sd = "0.13"
 openssl = "0.10"
 rustfft = "6.4"
@@ -26,3 +28,7 @@ approx = "0.5"
 [[bin]]
 name = "hue-sync"
 path = "src/main.rs"
+
+[[bin]]
+name = "hue-sync-gui"
+path = "src/bin/hue-sync-gui.rs"
