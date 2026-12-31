@@ -8,6 +8,10 @@ description = "Synchronise Philips Hue Entertainment lights with Linux system au
 [dependencies]
 anyhow = "1.0"
 rustfft = "6.4"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
