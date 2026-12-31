@@ -36,15 +36,35 @@ pub fn applications() -> Result<Vec<AudioApplication>> {
         for input in inputs {
             let props = match input.get("properties") { Some(value) => value, None => continue };
             let binary = props.get("application.process.binary").and_then(Value::as_str).unwrap_or("").trim();
-            let name = props.get("application.name").and_then(Value::as_str).unwrap_or(binary).trim();
-            if !binary.is_empty() {
-                apps.entry(binary.to_string()).or_insert_with(|| if name.is_empty() { binary.to_string() } else { name.to_string() });
+            let app_id = props.get("application.id").and_then(Value::as_str).unwrap_or("").trim();
+            let app_name = props.get("application.name").and_then(Value::as_str).unwrap_or("").trim();
+            let node_name = props.get("node.name").and_then(Value::as_str).unwrap_or("").trim();
+            // Some native PipeWire clients (including Limusic) do not expose
+            // application.process.binary. Use their stable app ID/name instead.
+            let selector = if !binary.is_empty() {
+                binary
+            } else if !app_id.is_empty() {
+                app_id
+            } else if !app_name.is_empty() {
+                app_name
+            } else {
+                node_name
+            };
+            let name = if !app_name.is_empty() { app_name } else if !node_name.is_empty() { node_name } else { selector };
+            if !selector.is_empty() {
+                apps.entry(selector.to_string()).or_insert_with(|| name.to_string());
             }
         }
     }
     let mut result: Vec<_> = apps.into_iter().map(|(binary, name)| AudioApplication { binary, name }).collect();
     result.sort_by_key(|app| app.name.to_lowercase());
     Ok(result)
+}
+
+fn matches_application(properties: &Value, selector: &str) -> bool {
+    ["application.process.binary", "application.id", "application.name", "node.name"]
+        .iter()
+        .any(|key| properties.get(*key).and_then(Value::as_str).is_some_and(|value| value == selector))
 }
 
 struct ApplicationRouting {
@@ -101,8 +121,7 @@ impl ApplicationRouting {
             let Some(index) = input.get("index").and_then(Value::as_u64).map(|v| v as u32) else { continue; };
             let Some(sink) = input.get("sink").and_then(Value::as_u64).map(|v| v as u32) else { continue; };
             let props = match input.get("properties") { Some(value) => value, None => continue };
-            let binary = props.get("application.process.binary").and_then(Value::as_str).unwrap_or("");
-            if binary != self.binary { continue; }
+            if !matches_application(props, &self.binary) { continue; }
             present.insert(index);
             if self.original_sinks.contains_key(&index) || sink == target_index { continue; }
             pactl(&["move-sink-input", &index.to_string(), &target_index.to_string()])?;
@@ -194,6 +213,26 @@ mod tests {
         let r = f32::from_le_bytes(bytes[4..].try_into().unwrap());
         assert_eq!((l + r) * 0.5, 0.125);
     }
+    #[test]
+    fn recognizes_native_pipewire_application_without_process_binary() {
+        let properties = serde_json::json!({
+            "application.name": "Limusic",
+            "application.id": "Limusic",
+            "node.name": "Limusic"
+        });
+        assert!(matches_application(&properties, "Limusic"));
+        assert!(!matches_application(&properties, "other-app"));
+    }
+
+    #[test]
+    fn recognizes_process_binary_for_existing_app_sources() {
+        let properties = serde_json::json!({
+            "application.name": "Insta360 Studio",
+            "application.process.binary": "wine-preloader"
+        });
+        assert!(matches_application(&properties, "wine-preloader"));
+    }
+
     #[test]
     fn rejects_frame_size_overflow() {
         assert!(usize::MAX.checked_mul(CHANNELS).and_then(|n| n.checked_mul(4)).is_none());
