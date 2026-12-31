@@ -168,11 +168,12 @@ fn build_ui(app: &gtk::Application) {
                 )));
                 let count = parsed.len();
                 *areas.borrow_mut() = parsed;
-                status_done.set_text(if count == 0 {
-                    "No Entertainment areas found. Create one in the Philips Hue app first.".into()
+                let message = if count == 0 {
+                    "No Entertainment areas found. Create one in the Philips Hue app first.".to_string()
                 } else {
                     format!("Loaded {count} Entertainment area(s). Select one to use.")
-                });
+                };
+                status_done.set_text(&message);
             });
         });
     }
