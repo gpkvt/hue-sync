@@ -140,16 +140,6 @@ fn audio_test() -> Result<()> {
     let mut frames_until_report = 5_u8;
 
     loop {
-        if last_audio_route_check.elapsed() >= Duration::from_millis(500) {
-            if let Err(error) = capture.refresh_application_routing() {
-                tracing::warn!("Could not refresh selected application audio routing: {error:#}");
-            }
-            last_audio_route_check = Instant::now();
-        }
-        if last_audio_route_check.elapsed() >= Duration::from_millis(500) {
-            capture.refresh_application_routing()?;
-            last_audio_route_check = Instant::now();
-        }
         let samples = capture.read_mono_frame(FRAME_SIZE)?;
         let features = analyser.process(&samples)?;
         frames_until_report -= 1;
@@ -245,6 +235,12 @@ fn run_sync() -> Result<()> {
                 }
             }
             last_settings_check = Instant::now();
+        }
+        if last_audio_route_check.elapsed() >= Duration::from_millis(500) {
+            if let Err(error) = capture.refresh_application_routing() {
+                tracing::warn!("Could not refresh selected application audio routing: {error:#}");
+            }
+            last_audio_route_check = Instant::now();
         }
         let samples = capture.read_mono_frame(FRAME_SIZE)?;
         let features = analyser.process(&samples)?;
