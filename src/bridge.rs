@@ -94,6 +94,28 @@ impl HueBridgeClient {
         })
     }
 
+    /// Activate or deactivate a Hue Entertainment area for streaming.
+    pub fn set_entertainment_stream(&self, app_key: &str, area_id: &str, active: bool) -> Result<()> {
+        let endpoint = format!(
+            "https://{}/clip/v2/resource/entertainment_configuration/{}",
+            self.address, area_id
+        );
+        let action = if active { "start" } else { "stop" };
+        let response = self.http.put(endpoint)
+            .header("hue-application-key", app_key)
+            .json(&serde_json::json!({ "action": action }))
+            .send()
+            .context("could not change Hue Entertainment stream state")?
+            .error_for_status()
+            .context("Hue Bridge rejected the Entertainment stream state change")?;
+        let payload: Value = response.json()
+            .context("Hue Bridge returned invalid stream-state data")?;
+        if let Some(error) = payload.get("errors").and_then(Value::as_array).and_then(|items| items.first()) {
+            bail!("Hue Bridge reported an Entertainment stream error: {error}");
+        }
+        Ok(())
+    }
+
     /// List Entertainment areas configured in the Hue mobile app.
     pub fn entertainment_areas(&self, app_key: &str) -> Result<Vec<HueEntertainmentArea>> {
         let endpoint = format!(
