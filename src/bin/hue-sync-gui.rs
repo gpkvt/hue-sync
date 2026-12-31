@@ -26,7 +26,7 @@ fn build_ui(app: &gtk::Application) {
         .application(app)
         .title("Hue Sync")
         .default_width(520)
-        .default_height(420)
+        .default_height(620)
         .build();
 
     let root = gtk::Box::new(gtk::Orientation::Vertical, 14);
@@ -90,6 +90,37 @@ fn build_ui(app: &gtk::Application) {
     intensity_scale.set_tooltip_text(Some("Adjust how strongly music changes the light colours."));
     intensity_row.append(&intensity_scale);
     root.append(&intensity_row);
+
+    let brightness_heading = gtk::Label::new(Some("Light brightness"));
+    brightness_heading.add_css_class("heading");
+    brightness_heading.set_halign(gtk::Align::Start);
+    root.append(&brightness_heading);
+    let brightness_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
+    brightness_scale.set_value(100.0);
+    brightness_scale.set_draw_value(true);
+    brightness_scale.set_hexpand(true);
+    brightness_scale.set_tooltip_text(Some("Maximum brightness of the synced lights."));
+    root.append(&brightness_scale);
+
+    let range_heading = gtk::Label::new(Some("Colour range"));
+    range_heading.add_css_class("heading");
+    range_heading.set_halign(gtk::Align::Start);
+    root.append(&range_heading);
+    let range_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 360.0, 5.0);
+    range_scale.set_value(360.0);
+    range_scale.set_draw_value(true);
+    range_scale.set_digits(0);
+    range_scale.set_hexpand(true);
+    range_scale.set_tooltip_text(Some("How far apart the colours can be across the bulbs."));
+    root.append(&range_scale);
+
+    let distribution_heading = gtk::Label::new(Some("Bulb colour distribution"));
+    distribution_heading.add_css_class("heading");
+    distribution_heading.set_halign(gtk::Align::Start);
+    root.append(&distribution_heading);
+    let distribution = gtk::DropDown::from_strings(&["All bulbs same colour", "Alternate colours", "Spectrum across bulbs"]);
+    distribution.set_selected(2);
+    root.append(&distribution);
 
     let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
     root.append(&separator);
@@ -230,12 +261,18 @@ fn build_ui(app: &gtk::Application) {
         let stop_button = stop_button.clone();
         let start_button = start_button.clone();
         let intensity_scale = intensity_scale.clone();
+        let brightness_scale = brightness_scale.clone();
+        let range_scale = range_scale.clone();
+        let distribution = distribution.clone();
         start_button.clone().connect_clicked(move |_| {
             let status_done = status.clone();
             let stop_done = stop_button.clone();
             let start_done = start_button.clone();
             let intensity = (intensity_scale.value() / 100.0).clamp(0.0, 1.0);
-            let started = run_command(&child, &status, vec!["sync".into(), "--intensity".into(), format!("{intensity:.2}")], "Starting audio-to-light synchronisation…", move |output| {
+            let brightness = (brightness_scale.value() / 100.0).clamp(0.0, 1.0);
+            let range = range_scale.value();
+            let mode = match distribution.selected() { 0 => "same", 1 => "alternate", _ => "spectrum" };
+            let started = run_command(&child, &status, vec!["sync".into(), "--intensity".into(), format!("{intensity:.2}"), "--brightness".into(), format!("{brightness:.2}"), "--color-range".into(), format!("{range:.0}"), "--distribution".into(), mode.into()], "Starting audio-to-light synchronisation…", move |output| {
                 stop_done.set_sensitive(false);
                 start_done.set_sensitive(true);
                 let message = if output.status.success() {
