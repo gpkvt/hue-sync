@@ -103,7 +103,11 @@ mod tests {
         let low = music_color(input, 0.0, 1.0);
         let high = music_color(input, 1.0, 1.0);
         assert!(low.red > 0 && low.green > 0 && low.blue > 0);
-        assert!(high.red > low.red);
+        // At hue 0° red remains at full value; lower saturation mixes in
+        // white, so green and blue must decrease as intensity increases.
+        assert_eq!(high.red, low.red);
+        assert!(low.green > high.green);
+        assert!(low.blue > high.blue);
         assert_eq!(high.green, 0);
         assert_eq!(high.blue, 0);
     }
