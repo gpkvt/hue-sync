@@ -1,0 +1,349 @@
+use gtk4 as gtk;
+use gtk::prelude::*;
+use std::cell::RefCell;
+use std::net::IpAddr;
+use std::process::{Child, Command, Output, Stdio};
+use std::rc::Rc;
+use std::time::Duration;
+
+struct Area {
+    name: String,
+    id: String,
+}
+
+fn main() {
+    let app = gtk::Application::builder()
+        .application_id("org.gpkvt.HueSync")
+        .build();
+    app.connect_activate(build_ui);
+    app.run();
+}
+
+fn build_ui(app: &gtk::Application) {
+    let window = gtk::ApplicationWindow::builder()
+        .application(app)
+        .title("Hue Sync")
+        .default_width(520)
+        .default_height(420)
+        .build();
+
+    let root = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    root.set_margin_top(20);
+    root.set_margin_bottom(20);
+    root.set_margin_start(20);
+    root.set_margin_end(20);
+
+    let heading = gtk::Label::new(Some("Philips Hue Sync"));
+    heading.add_css_class("title-1");
+    heading.set_halign(gtk::Align::Start);
+    root.append(&heading);
+
+    let bridge_heading = gtk::Label::new(Some("Hue Bridge"));
+    bridge_heading.add_css_class("heading");
+    bridge_heading.set_halign(gtk::Align::Start);
+    root.append(&bridge_heading);
+
+    let bridge_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let bridge_address = gtk::Entry::new();
+    bridge_address.set_hexpand(true);
+    bridge_address.set_placeholder_text(Some("Bridge IP address"));
+    let discover_button = gtk::Button::with_label("Discover");
+    bridge_row.append(&bridge_address);
+    bridge_row.append(&discover_button);
+    root.append(&bridge_row);
+
+    let pair_button = gtk::Button::with_label("Pair with Bridge");
+    pair_button.set_halign(gtk::Align::Start);
+    root.append(&pair_button);
+
+    let area_heading = gtk::Label::new(Some("Entertainment area"));
+    area_heading.add_css_class("heading");
+    area_heading.set_halign(gtk::Align::Start);
+    root.append(&area_heading);
+
+    let area_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let area_dropdown = gtk::DropDown::from_strings(&[]);
+    area_dropdown.set_hexpand(true);
+    let refresh_button = gtk::Button::with_label("Refresh");
+    area_row.append(&area_dropdown);
+    area_row.append(&refresh_button);
+    root.append(&area_row);
+
+    let select_button = gtk::Button::with_label("Use selected area");
+    select_button.set_halign(gtk::Align::Start);
+    root.append(&select_button);
+
+    let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
+    root.append(&separator);
+
+    let playback_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let start_button = gtk::Button::with_label("Start syncing");
+    start_button.add_css_class("suggested-action");
+    start_button.set_hexpand(true);
+    let stop_button = gtk::Button::with_label("Stop");
+    stop_button.add_css_class("destructive-action");
+    stop_button.set_sensitive(false);
+    playback_row.append(&start_button);
+    playback_row.append(&stop_button);
+    root.append(&playback_row);
+
+    let status = gtk::Label::new(Some("Discover your Hue Bridge to get started."));
+    status.set_halign(gtk::Align::Start);
+    status.set_wrap(true);
+    status.add_css_class("dim-label");
+    root.append(&status);
+
+    let child: Rc<RefCell<Option<Child>>> = Rc::new(RefCell::new(None));
+    let areas: Rc<RefCell<Vec<Area>>> = Rc::new(RefCell::new(Vec::new()));
+
+    {
+        let child = child.clone();
+        let status = status.clone();
+        let bridge_address = bridge_address.clone();
+        discover_button.connect_clicked(move |_| {
+            let status_done = status.clone();
+            let bridge_address = bridge_address.clone();
+            if run_command(&child, &status, vec!["discover".into()], "Searching for Hue Bridges…", move |output| {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                let found = stdout.lines()
+                    .filter_map(|line| line.trim().parse::<IpAddr>().ok())
+                    .find(|address| address.is_ipv4());
+                if let Some(address) = found {
+                    bridge_address.set_text(&address.to_string());
+                    status_done.set_text(&format!("Found Hue Bridge at {address}."));
+                } else {
+                    status_done.set_text(if output.status.success() {
+                        "No Hue Bridge found. Check that the Bridge and computer are on the same network."
+                    } else {
+                        &format!("Discovery failed: {}", command_error(&output))
+                    });
+                }
+            }) {
+                // The command is running; completion updates the status.
+            }
+        });
+    }
+
+    {
+        let child = child.clone();
+        let status = status.clone();
+        let bridge_address = bridge_address.clone();
+        pair_button.connect_clicked(move |_| {
+            let address = bridge_address.text().to_string();
+            if address.trim().is_empty() {
+                status.set_text("Discover a Bridge or enter its IP address first.");
+                return;
+            }
+            status.set_text("Press the physical link button on the Hue Bridge now. Pairing retries for 30 seconds…");
+            let status_done = status.clone();
+            run_command(&child, &status, vec!["pair".into(), address], "Waiting for Hue Bridge pairing…", move |output| {
+                if output.status.success() {
+                    status_done.set_text("Bridge paired. Refresh Entertainment areas to continue.");
+                } else {
+                    status_done.set_text(&format!("Pairing failed: {}", command_error(&output)));
+                }
+            });
+        });
+    }
+
+    {
+        let child = child.clone();
+        let status = status.clone();
+        let areas = areas.clone();
+        let area_dropdown = area_dropdown.clone();
+        refresh_button.connect_clicked(move |_| {
+            let status_done = status.clone();
+            let areas = areas.clone();
+            let area_dropdown = area_dropdown.clone();
+            run_command(&child, &status, vec!["areas".into()], "Loading Entertainment areas…", move |output| {
+                if !output.status.success() {
+                    status_done.set_text(&format!("Could not load areas: {}", command_error(&output)));
+                    return;
+                }
+                let parsed = parse_areas(&String::from_utf8_lossy(&output.stdout));
+                let labels: Vec<String> = parsed.iter()
+                    .map(|area| area.name.clone())
+                    .collect();
+                area_dropdown.set_model(Some(&gtk::StringList::new(
+                    &labels.iter().map(String::as_str).collect::<Vec<_>>()
+                )));
+                let count = parsed.len();
+                *areas.borrow_mut() = parsed;
+                status_done.set_text(if count == 0 {
+                    "No Entertainment areas found. Create one in the Philips Hue app first.".into()
+                } else {
+                    format!("Loaded {count} Entertainment area(s). Select one to use.")
+                });
+            });
+        });
+    }
+
+    {
+        let child = child.clone();
+        let status = status.clone();
+        let areas = areas.clone();
+        let area_dropdown = area_dropdown.clone();
+        select_button.connect_clicked(move |_| {
+            let selected = area_dropdown.selected() as usize;
+            let areas = areas.borrow();
+            let Some(area) = areas.get(selected) else {
+                status.set_text("Refresh the list and select an Entertainment area first.");
+                return;
+            };
+            let id = area.id.clone();
+            let name = area.name.clone();
+            let status_done = status.clone();
+            run_command(&child, &status, vec!["select-area".into(), id], "Saving selected area…", move |output| {
+                if output.status.success() {
+                    status_done.set_text(&format!("Selected Entertainment area: {name}."));
+                } else {
+                    status_done.set_text(&format!("Could not select area: {}", command_error(&output)));
+                }
+            });
+        });
+    }
+
+    {
+        let child = child.clone();
+        let status = status.clone();
+        let stop_button = stop_button.clone();
+        let start_button = start_button.clone();
+        start_button.connect_clicked(move |_| {
+            let status_done = status.clone();
+            let stop_done = stop_button.clone();
+            let start_done = start_button.clone();
+            let started = run_command(&child, &status, vec!["sync".into()], "Starting audio-to-light synchronisation…", move |output| {
+                stop_done.set_sensitive(false);
+                start_done.set_sensitive(true);
+                status_done.set_text(if output.status.success() {
+                    "Synchronisation stopped."
+                } else {
+                    &format!("Synchronisation ended: {}", command_error(&output))
+                });
+            });
+            if started {
+                start_button.set_sensitive(false);
+                stop_button.set_sensitive(true);
+                status.set_text("Synchronising system audio with your Hue lights.");
+            }
+        });
+    }
+
+    {
+        let child = child.clone();
+        let status = status.clone();
+        stop_button.connect_clicked(move |_| {
+            if let Some(process) = child.borrow().as_ref() {
+                // The sync command handles SIGINT and deactivates the Entertainment area.
+                let result = unsafe { libc::kill(process.id() as i32, libc::SIGINT) };
+                if result == 0 {
+                    status.set_text("Stopping synchronisation…");
+                } else {
+                    status.set_text("Could not signal the sync process.");
+                }
+            }
+        });
+    }
+
+    {
+        let child = child.clone();
+        window.connect_close_request(move |_| {
+            if let Some(process) = child.borrow().as_ref() {
+                unsafe { libc::kill(process.id() as i32, libc::SIGINT); }
+            }
+            gtk::glib::Propagation::Proceed
+        });
+    }
+
+    window.set_child(Some(&root));
+    window.present();
+}
+
+fn run_command<F>(
+    child_slot: &Rc<RefCell<Option<Child>>>,
+    status: &gtk::Label,
+    args: Vec<String>,
+    running_message: &str,
+    on_complete: F,
+) -> bool
+where
+    F: FnOnce(Output) + 'static,
+{
+    if child_slot.borrow().is_some() {
+        status.set_text("Another Hue Sync operation is still running.");
+        return false;
+    }
+
+    let child = match Command::new("hue-sync")
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(error) => {
+            status.set_text(&format!("Could not start hue-sync: {error}"));
+            return false;
+        }
+    };
+
+    *child_slot.borrow_mut() = Some(child);
+    status.set_text(running_message);
+
+    let child_slot = child_slot.clone();
+    let mut completion = Some(on_complete);
+    gtk::glib::timeout_add_local(Duration::from_millis(100), move || {
+        let finished = {
+            let mut slot = child_slot.borrow_mut();
+            match slot.as_mut() {
+                Some(child) => match child.try_wait() {
+                    Ok(Some(_)) => true,
+                    Ok(None) => false,
+                    Err(_) => true,
+                },
+                None => return gtk::glib::ControlFlow::Break,
+            }
+        };
+
+        if !finished {
+            return gtk::glib::ControlFlow::Continue;
+        }
+
+        if let Some(child) = child_slot.borrow_mut().take() {
+            if let Some(callback) = completion.take() {
+                match child.wait_with_output() {
+                    Ok(output) => callback(output),
+                    Err(error) => {
+                        let output = Output {
+                            status: std::process::ExitStatus::default(),
+                            stdout: Vec::new(),
+                            stderr: error.to_string().into_bytes(),
+                        };
+                        callback(output);
+                    }
+                }
+            }
+        }
+        gtk::glib::ControlFlow::Break
+    });
+    true
+}
+
+fn command_error(output: &Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let detail = if stderr.trim().is_empty() { stdout.trim() } else { stderr.trim() };
+    if detail.is_empty() { format!("exit status {}", output.status) } else { detail.to_string() }
+}
+
+fn parse_areas(output: &str) -> Vec<Area> {
+    output.lines().filter_map(|line| {
+        let line = line.trim();
+        let (name, details) = line.split_once("  [")?;
+        let id = details.split_whitespace().last()?.trim_end_matches(']');
+        if id.len() != 36 || !id.contains('-') {
+            return None;
+        }
+        Some(Area { name: name.trim().to_string(), id: id.to_string() })
+    }).collect()
+}
