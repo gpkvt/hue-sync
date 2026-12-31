@@ -47,6 +47,7 @@ pub struct HueBridgeClient {
 
 impl HueBridgeClient {
     pub fn new(address: IpAddr) -> Result<Self> {
+        anyhow::ensure!(is_local_address(address), "Hue Bridge address must be on a private local network");
         // Hue Bridge v2 uses a bridge-local certificate rather than a public CA.
         // This client is intended for a trusted home LAN only.
         let http = Client::builder()
@@ -180,17 +181,20 @@ fn verify_hue_bridge(url: &Url, address: IpAddr) -> bool {
 
     let looks_like_hue = description.to_ascii_lowercase().contains("philips hue")
         || description.to_ascii_lowercase().contains("signify");
-    let is_local = match address {
+    looks_like_hue && is_local_address(address)
+}
+
+fn is_local_address(address: IpAddr) -> bool {
+    match address {
         IpAddr::V4(ip) => {
             let octets = ip.octets();
             ip.is_private() || ip.is_loopback() || (octets[0] == 169 && octets[1] == 254)
-        },
+        }
         IpAddr::V6(ip) => {
             let first = ip.segments()[0];
             ip.is_loopback() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
         }
-    };
-    looks_like_hue && is_local
+    }
 }
 
 #[cfg(test)]
