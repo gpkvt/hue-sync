@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a reproducible problem with Hue Sync.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Hue Sync version or commit
+      placeholder: "0.1.0 or commit SHA"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Linux distribution and desktop
+      placeholder: "Pop!_OS 24.04, COSMIC"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Installation or build
+        - Hue Bridge discovery or pairing
+        - Entertainment area
+        - Audio capture
+        - Application audio selection
+        - Light synchronisation
+        - System tray
+        - systemd service
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the expected and actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Redact Bridge keys, credentials, private configuration and personal information.
+      render: text
+    validations:
+      required: false
