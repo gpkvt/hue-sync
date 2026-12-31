@@ -57,4 +57,9 @@ mod tests {
         assert_eq!(color.green, 255);
         assert_eq!(color.blue, 255);
     }
+
+    #[test]
+    fn silence_stays_black_at_zero_intensity() {
+        assert_eq!(music_color(AudioFeatures::default(), 0.0, 1.0), Rgb::default());
+    }
 }
