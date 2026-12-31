@@ -10,6 +10,7 @@ use std::time::Duration;
 struct Area {
     name: String,
     id: String,
+    selected: bool,
 }
 
 fn main() {
@@ -166,6 +167,9 @@ fn build_ui(app: &gtk::Application) {
                 area_dropdown.set_model(Some(&gtk::StringList::new(
                     &labels.iter().map(String::as_str).collect::<Vec<_>>()
                 )));
+                if let Some(selected) = parsed.iter().position(|area| area.selected) {
+                    area_dropdown.set_selected(selected as u32);
+                }
                 let count = parsed.len();
                 *areas.borrow_mut() = parsed;
                 let message = if count == 0 {
@@ -346,7 +350,12 @@ fn parse_areas(output: &str) -> Vec<Area> {
         if id.len() != 36 || !id.contains('-') {
             return None;
         }
-        Some(Area { name: name.trim().trim_start_matches("* ").to_string(), id: id.to_string() })
+        let raw_name = name.trim();
+        Some(Area {
+            name: raw_name.trim_start_matches("* ").to_string(),
+            id: id.to_string(),
+            selected: raw_name.starts_with("* "),
+        })
     }).collect()
 }
 
