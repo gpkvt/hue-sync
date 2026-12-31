@@ -42,9 +42,22 @@ selection—are kept in the separate Settings window.
 
 Enable **Close to system tray and keep running in the background** in Settings
 to make the main window's close button hide the application instead of exiting.
-The tray menu provides **Show Hue Sync** and **Quit**. Choosing Quit stops active
+The tray menu provides **Show Hue Sync** and **Quit**. Choosing Quit stops GUI-managed
 synchronisation and exits. This requires a StatusNotifierItem-compatible tray
 host in the desktop session.
+
+### systemd user service
+
+The installer also installs `hue-sync.service`. Enable **Run as a systemd user
+service (start now and at login)** in the main window to start synchronisation
+under your user account and enable it for subsequent logins. The service runs
+independently of the GUI, so closing the window does not stop it. Uncheck the
+option to stop and disable the service. Start and Stop control the service while
+the option is enabled.
+
+The service uses the selected Bridge, Entertainment area, audio source and
+lighting settings from the same user configuration. View its logs with
+`journalctl --user -u hue-sync.service`.
 
 ## Requirements
 
@@ -84,6 +97,7 @@ By default, make install installs to ~/.local:
 | CLI and GUI executables | ~/.local/bin/ |
 | Desktop launcher | ~/.local/share/applications/org.gpkvt.HueSync.desktop |
 | Scalable application icon | ~/.local/share/icons/hicolor/scalable/apps/org.gpkvt.HueSync.svg |
+| systemd user service | ~/.local/share/systemd/user/hue-sync.service |
 
 The launcher is named **Hue Sync** and should appear in the desktop application
 launcher. You can also start the GUI from a terminal:
