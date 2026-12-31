@@ -24,9 +24,9 @@ configuration directory with owner-only permissions.
 
 The desktop interface is a lightweight GTK4 front end to the existing CLI and
 sync engine. It provides Bridge discovery, pairing, Entertainment-area
-refresh/selection in a separate Settings window, sync start/stop, application audio
+refresh/selection in a main window, sync start/stop, application audio
 source selection, reaction intensity, reaction speed, light brightness, colour
-range, bulb colour distribution, and an optional close-to-tray background mode. Reaction intensity now
+range, bulb colour distribution, and an optional close-to-tray background mode. Bridge discovery, pairing and Entertainment-area selection remain in a separate Settings window. Reaction intensity now
 controls colour saturation, brightness scales the complete output level, and the
 bass/mid/treble balance drives the hue. Reaction speed controls temporal
 interpolation. Distribution modes are **All bulbs same colour**, **Alternate
@@ -60,8 +60,9 @@ make lint
 make install
 ```
 
-The default install location is ~/.local. The CLI and desktop launcher are
-installed to ~/.local/bin and ~/.local/share/applications. Override PREFIX to
+The default install location is ~/.local. The CLI and GUI are installed to ~/.local/bin, the desktop launcher to
+~/.local/share/applications, and the scalable application icon to
+~/.local/share/icons/hicolor/scalable/apps. `make uninstall` removes all four installed components. Override PREFIX to
 choose another location.
 
 Launch **Hue Sync** from the COSMIC application launcher, or run:
@@ -79,7 +80,8 @@ hue-sync-gui
 5. Refresh Entertainment areas and select the area to use.
 
 Bridge discovery, pairing and Entertainment-area selection are available in the
-application Settings window. Enable **Close to system tray and keep running in the
+application Settings window; the audio and lighting controls are directly in the
+main window. Enable **Close to system tray and keep running in the
 background** there to make the window close button hide Hue Sync instead of exiting.
 The StatusNotifierItem tray menu provides **Show Hue Sync** and **Quit**; quitting
 explicitly stops active synchronisation. The preference is saved between launches.
@@ -117,6 +119,6 @@ GitHub Actions runs tests and Clippy on pushes to main and pull requests.
 
 ## Status
 
-The physical Bridge/audio streaming path is working. The GTK4 desktop interface keeps Bridge setup and all configuration in a separate
-Settings window; the main window is focused on playback. Settings are saved and
+The physical Bridge/audio streaming path is working. The GTK4 desktop interface keeps Bridge setup in a separate Settings window; the
+main window contains playback and all live audio/lighting controls. Settings are saved and
 applied live, including switching the selected audio source during playback.
