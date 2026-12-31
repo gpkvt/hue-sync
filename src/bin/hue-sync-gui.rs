@@ -32,6 +32,18 @@ fn build_ui(app: &gtk::Application) {
 
     let saved_settings = AppConfig::load().map(|config| config.settings).unwrap_or_default();
     let root = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    let settings_window = gtk::Window::builder()
+        .title("Hue Sync Settings")
+        .transient_for(&window)
+        .modal(false)
+        .default_width(480)
+        .default_height(680)
+        .build();
+    let settings_root = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    settings_root.set_margin_top(20);
+    settings_root.set_margin_bottom(20);
+    settings_root.set_margin_start(20);
+    settings_root.set_margin_end(20);
     root.set_margin_top(20);
     root.set_margin_bottom(20);
     root.set_margin_start(20);
@@ -42,10 +54,14 @@ fn build_ui(app: &gtk::Application) {
     heading.set_halign(gtk::Align::Start);
     root.append(&heading);
 
+    let settings_button = gtk::Button::with_label("Settings");
+    settings_button.set_halign(gtk::Align::Start);
+    root.append(&settings_button);
+
     let bridge_heading = gtk::Label::new(Some("Hue Bridge"));
     bridge_heading.add_css_class("heading");
     bridge_heading.set_halign(gtk::Align::Start);
-    root.append(&bridge_heading);
+    settings_root.append(&bridge_heading);
 
     let bridge_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let bridge_address = gtk::Entry::new();
@@ -54,16 +70,16 @@ fn build_ui(app: &gtk::Application) {
     let discover_button = gtk::Button::with_label("Discover");
     bridge_row.append(&bridge_address);
     bridge_row.append(&discover_button);
-    root.append(&bridge_row);
+    settings_root.append(&bridge_row);
 
     let pair_button = gtk::Button::with_label("Pair with Bridge");
     pair_button.set_halign(gtk::Align::Start);
-    root.append(&pair_button);
+    settings_root.append(&pair_button);
 
     let area_heading = gtk::Label::new(Some("Entertainment area"));
     area_heading.add_css_class("heading");
     area_heading.set_halign(gtk::Align::Start);
-    root.append(&area_heading);
+    settings_root.append(&area_heading);
 
     let area_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let area_dropdown = gtk::DropDown::from_strings(&[]);
@@ -71,16 +87,16 @@ fn build_ui(app: &gtk::Application) {
     let refresh_button = gtk::Button::with_label("Refresh");
     area_row.append(&area_dropdown);
     area_row.append(&refresh_button);
-    root.append(&area_row);
+    settings_root.append(&area_row);
 
     let select_button = gtk::Button::with_label("Use selected area");
     select_button.set_halign(gtk::Align::Start);
-    root.append(&select_button);
+    settings_root.append(&select_button);
 
     let intensity_heading = gtk::Label::new(Some("Reaction intensity"));
     intensity_heading.add_css_class("heading");
     intensity_heading.set_halign(gtk::Align::Start);
-    root.append(&intensity_heading);
+    settings_root.append(&intensity_heading);
 
     let intensity_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     let intensity_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
@@ -91,49 +107,49 @@ fn build_ui(app: &gtk::Application) {
     intensity_scale.set_digits(0);
     intensity_scale.set_tooltip_text(Some("Adjust how strongly music changes the light colours."));
     intensity_row.append(&intensity_scale);
-    root.append(&intensity_row);
+    settings_root.append(&intensity_row);
 
     let brightness_heading = gtk::Label::new(Some("Light brightness"));
     brightness_heading.add_css_class("heading");
     brightness_heading.set_halign(gtk::Align::Start);
-    root.append(&brightness_heading);
+    settings_root.append(&brightness_heading);
     let brightness_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
     brightness_scale.set_value(saved_settings.brightness as f64 * 100.0);
     brightness_scale.set_draw_value(true);
     brightness_scale.set_hexpand(true);
     brightness_scale.set_tooltip_text(Some("Maximum brightness of the synced lights."));
-    root.append(&brightness_scale);
+    settings_root.append(&brightness_scale);
 
     let range_heading = gtk::Label::new(Some("Colour range"));
     range_heading.add_css_class("heading");
     range_heading.set_halign(gtk::Align::Start);
-    root.append(&range_heading);
+    settings_root.append(&range_heading);
     let range_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 360.0, 5.0);
     range_scale.set_value(saved_settings.color_range as f64);
     range_scale.set_draw_value(true);
     range_scale.set_digits(0);
     range_scale.set_hexpand(true);
     range_scale.set_tooltip_text(Some("How far apart the colours can be across the bulbs."));
-    root.append(&range_scale);
+    settings_root.append(&range_scale);
 
     let distribution_heading = gtk::Label::new(Some("Bulb colour distribution"));
     distribution_heading.add_css_class("heading");
     distribution_heading.set_halign(gtk::Align::Start);
-    root.append(&distribution_heading);
+    settings_root.append(&distribution_heading);
     let distribution = gtk::DropDown::from_strings(&["All bulbs same colour", "Alternate colours", "Spectrum across bulbs"]);
     distribution.set_selected(match saved_settings.distribution.as_str() { "same" => 0, "alternate" => 1, _ => 2 });
-    root.append(&distribution);
+    settings_root.append(&distribution);
 
     let speed_heading = gtk::Label::new(Some("Reaction speed"));
     speed_heading.add_css_class("heading");
     speed_heading.set_halign(gtk::Align::Start);
-    root.append(&speed_heading);
+    settings_root.append(&speed_heading);
     let speed_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
     speed_scale.set_value(saved_settings.speed as f64 * 100.0);
     speed_scale.set_draw_value(true);
     speed_scale.set_hexpand(true);
     speed_scale.set_tooltip_text(Some("Slow gives smoother, gradual changes; fast reacts immediately to the audio."));
-    root.append(&speed_scale);
+    settings_root.append(&speed_scale);
 
     let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
     root.append(&separator);
@@ -366,6 +382,11 @@ fn build_ui(app: &gtk::Application) {
         });
     }
 
+    settings_window.set_child(Some(&settings_root));
+    {
+        let settings_window = settings_window.clone();
+        settings_button.connect_clicked(move |_| settings_window.present());
+    }
     window.set_child(Some(&root));
     window.present();
 }
