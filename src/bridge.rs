@@ -47,6 +47,7 @@ struct AreaResponse {
     data: Vec<HueEntertainmentArea>,
 }
 
+#[derive(Clone)]
 pub struct HueBridgeClient {
     address: IpAddr,
     http: Client,
