@@ -285,9 +285,9 @@ fn build_ui(app: &gtk::Application) {
                 audio_source.set_model(Some(&gtk::StringList::new(&labels.iter().map(String::as_str).collect::<Vec<_>>())));
                 let selected = parsed.iter().position(|app| format!("app:{}", app.source) == saved_source)
                     .map(|index| index as u32 + 1).unwrap_or(0);
-                audio_source.set_selected(selected);
                 let count = parsed.len();
                 *audio_apps.borrow_mut() = parsed;
+                audio_source.set_selected(selected);
                 status_done.set_text(&format!("Found {count} active audio application(s)."));
             });
         });
@@ -434,7 +434,7 @@ fn build_ui(app: &gtk::Application) {
             if started {
                 start_button.set_sensitive(false);
                 stop_button.set_sensitive(true);
-                status.set_text("Synchronising system audio with your Hue lights.");
+                status.set_text("Synchronising the selected audio source with your Hue lights.");
             }
         });
     }
