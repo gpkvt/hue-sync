@@ -68,39 +68,64 @@ impl HueBridgeClient {
     }
 
     /// Pair after the physical link button on the Bridge has been pressed.
+    /// Keep retrying the Bridge's short-lived link-button window instead of
+    /// failing on the first request made before the user can press the button.
     pub fn pair(&self) -> Result<HueCredentials> {
+        const PAIRING_WINDOW: Duration = Duration::from_secs(30);
+        const RETRY_INTERVAL: Duration = Duration::from_secs(1);
+
         let endpoint = format!("http://{}/api", self.address);
-        let response = self.http.post(endpoint)
-            .json(&serde_json::json!({
-                "devicetype": "hue-sync#linux",
-                "generateclientkey": true
-            }))
-            .send()
-            .context("could not contact the Hue Bridge; check its address and LAN connection")?
-            .error_for_status()
-            .context("Hue Bridge rejected the pairing request")?;
+        let deadline = std::time::Instant::now() + PAIRING_WINDOW;
+        let mut last_link_error = false;
 
-        let payload: Vec<Value> = response.json().context("Hue Bridge returned invalid pairing data")?;
-        let first = payload.first().context("Hue Bridge returned an empty pairing response")?;
+        while std::time::Instant::now() < deadline {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            std::thread::sleep(RETRY_INTERVAL.min(remaining));
 
-        if let Some(error) = first.get("error") {
-            let description = error.get("description")
-                .and_then(Value::as_str)
-                .unwrap_or("unknown pairing error");
-            bail!("Hue Bridge pairing failed: {description}. Press the Bridge link button and try again.");
+            let response = self.http.post(&endpoint)
+                .json(&serde_json::json!({
+                    "devicetype": "hue-sync#linux",
+                    "generateclientkey": true
+                }))
+                .send()
+                .context("could not contact the Hue Bridge; check its address and LAN connection")?
+                .error_for_status()
+                .context("Hue Bridge rejected the pairing request")?;
+
+            let payload: Vec<Value> = response.json()
+                .context("Hue Bridge returned invalid pairing data")?;
+            let first = payload.first()
+                .context("Hue Bridge returned an empty pairing response")?;
+
+            if let Some(error) = first.get("error") {
+                let description = error.get("description")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown pairing error");
+                if description.to_ascii_lowercase().contains("link button") {
+                    last_link_error = true;
+                    continue;
+                }
+                bail!("Hue Bridge pairing failed: {description}");
+            }
+
+            let success = first.get("success")
+                .context("Hue Bridge response did not contain success data")?;
+            let app_key = success.get("username").and_then(Value::as_str)
+                .context("Hue Bridge response did not contain an application key")?;
+            let client_key = success.get("clientkey").and_then(Value::as_str)
+                .context("Hue Bridge response did not contain an Entertainment client key")?;
+
+            return Ok(HueCredentials {
+                bridge: self.address,
+                app_key: app_key.to_owned(),
+                client_key: client_key.to_owned(),
+            });
         }
 
-        let success = first.get("success").context("Hue Bridge response did not contain success data")?;
-        let app_key = success.get("username").and_then(Value::as_str)
-            .context("Hue Bridge response did not contain an application key")?;
-        let client_key = success.get("clientkey").and_then(Value::as_str)
-            .context("Hue Bridge response did not contain an Entertainment client key")?;
-
-        Ok(HueCredentials {
-            bridge: self.address,
-            app_key: app_key.to_owned(),
-            client_key: client_key.to_owned(),
-        })
+        if last_link_error {
+            bail!("pairing timed out after 30 seconds; press the Bridge link button after starting this command, then run it again");
+        }
+        bail!("pairing timed out after 30 seconds");
     }
 
     /// Activate or deactivate a Hue Entertainment area for streaming.
