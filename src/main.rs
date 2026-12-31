@@ -80,7 +80,7 @@ fn list_areas() -> Result<()> {
     }
 
     for area in areas {
-        let selected = config.entertainment_area.as_deref() == Some(&area.id);
+        let selected = config.entertainment_area.as_deref() == Some(area.id.as_str());
         println!(
             "{}{}  [{}]  {}",
             if selected { "* " } else { "  " },
