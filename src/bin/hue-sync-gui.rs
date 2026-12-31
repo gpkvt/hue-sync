@@ -104,7 +104,7 @@ fn build_ui(app: &gtk::Application) {
         discover_button.connect_clicked(move |_| {
             let status_done = status.clone();
             let bridge_address = bridge_address.clone();
-            if run_command(&child, &status, vec!["discover".into()], "Searching for Hue Bridges…", move |output| {
+            run_command(&child, &status, vec!["discover".into()], "Searching for Hue Bridges…", move |output| {
                 let stdout = String::from_utf8_lossy(&output.stdout);
                 let found = stdout.lines()
                     .filter_map(|line| line.trim().parse::<IpAddr>().ok())
@@ -119,9 +119,7 @@ fn build_ui(app: &gtk::Application) {
                         &format!("Discovery failed: {}", command_error(&output))
                     });
                 }
-            }) {
-                // The command is running; completion updates the status.
-            }
+            });
         });
     }
 
