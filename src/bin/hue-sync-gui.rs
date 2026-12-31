@@ -528,10 +528,12 @@ fn build_ui(app: &gtk::Application) {
 
     {
         let child = child.clone();
+        let settings_window = settings_window.clone();
         let close_to_tray = close_to_tray.clone();
         let force_quit = force_quit.clone();
         window.connect_close_request(move |window| {
             if close_to_tray.get() && !force_quit.get() {
+                settings_window.set_visible(false);
                 window.set_visible(false);
                 return gtk::glib::Propagation::Stop;
             }
