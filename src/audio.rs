@@ -4,7 +4,7 @@
 //! output. Using parec avoids a native libpipewire build dependency while still
 //! capturing the audio routed through PipeWire on current desktop Linux systems.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use std::io::{BufReader, Read};
 use std::process::{Child, ChildStdout, Command, Stdio};
 
