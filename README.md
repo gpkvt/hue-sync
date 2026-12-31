@@ -12,7 +12,7 @@ the audio playing on the computer.
 - [x] HueStream v2 RGB packet encoding.
 - [x] DTLS 1.2 PSK transport and Entertainment stream activation.
 - [x] CLI for discovery, pairing, diagnostics, area selection, and synchronisation.
-- [x] GTK4 desktop interface for Bridge setup and start/stop controls.
+- [x] GTK4 desktop interface for Bridge setup, start/stop controls, and adjustable reaction intensity.
 
 The audio capture uses the default output monitor, not the microphone. It reads
 48 kHz stereo float PCM through the PulseAudio protocol provided by PipeWire,
@@ -22,7 +22,10 @@ configuration directory with owner-only permissions.
 The desktop interface is a lightweight GTK4 front end to the existing CLI and
 sync engine. It does not duplicate or alter the audio/DTLS implementation.
 It provides Bridge discovery, pairing, Entertainment-area refresh/selection,
-and sync start/stop. The CLI remains available for scripting and diagnostics.
+sync start/stop, and a reaction-intensity slider. The slider scales how strongly
+audio features drive the colour changes, from subtle to full intensity. The CLI
+also accepts `hue-sync sync --intensity 0.0..1.0`; its default remains full
+intensity. The CLI remains available for scripting and diagnostics.
 
 The DTLS transport uses the system OpenSSL library. The audio-to-light path has
 been verified against a physical Hue Bridge and Entertainment area.
@@ -100,6 +103,5 @@ GitHub Actions runs tests and Clippy on pushes to main and pull requests.
 ## Status
 
 The physical Bridge/audio streaming path is working. The first GTK4 desktop
-interface now covers setup and basic playback control. Per-mode controls,
-intensity adjustment, and richer live status can be added incrementally without
+interface now covers setup and basic playback control. Additional controls and richer live status can be added incrementally without
 changing the proven streaming path.
