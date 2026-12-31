@@ -5,11 +5,6 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "SemVer release tag to create or publish (for example v0.2.0)"
-        required: true
-        type: string
 
 permissions:
   contents: write
@@ -26,8 +21,6 @@ jobs:
 
       - name: Validate SemVer tag
         id: version
-        env:
-          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           python3 - <<'PY'
           import json
@@ -35,7 +28,6 @@ jobs:
           import re
           import subprocess
 
-          tag = os.environ["TAG"]
           semver = re.compile(
               r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
               r"(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
@@ -51,11 +43,18 @@ jobs:
           )
           package = next(p for p in json.loads(metadata.stdout)["packages"] if p["name"] == "hue-sync")
           version = package["version"]
-          if tag != f"v{version}":
-              raise SystemExit(f"Tag {tag!r} does not match Cargo.toml version 'v{version}'.")
+          tag = f"v{version}"
+          if not semver.fullmatch(tag):
+              raise SystemExit(f"Cargo.toml version {version!r} is not valid SemVer.")
+
+          event = os.environ.get("GITHUB_EVENT_NAME")
+          ref_name = os.environ.get("GITHUB_REF_NAME")
+          if event == "push" and ref_name != tag:
+              raise SystemExit(f"Pushed tag {ref_name!r} does not match Cargo.toml version {tag!r}.")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"version={version}\n")
+              output.write(f"tag={tag}\n")
               output.write(f"prerelease={'true' if '-' in version else 'false'}\n")
           PY
 
@@ -86,7 +85,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: Hue Sync v${{ steps.version.outputs.version }}
-          tag_name: ${{ inputs.tag || github.ref_name }}
+          tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           prerelease: ${{ steps.version.outputs.prerelease }}
