@@ -146,6 +146,32 @@ make lint
 GitHub Actions runs the Rust checks, tests and Clippy on pushes to main and
 pull requests.
 
+## Releases
+
+Releases use [Semantic Versioning](https://semver.org/) and are published from
+version tags. Keep the `version` field in `Cargo.toml` authoritative and
+make the tag match it exactly, prefixed with `v`:
+
+- `0.1.0` → `v0.1.0` (patch, minor and major releases)
+- `0.2.0-rc.1` → `v0.2.0-rc.1` (pre-release)
+
+Pushing a valid `vMAJOR.MINOR.PATCH` tag (optionally with SemVer pre-release
+or build metadata) starts the release workflow. It rejects tags that are not
+valid SemVer or do not exactly match the Cargo package version, builds both
+Linux binaries, and publishes a GitHub Release with a tarball and SHA-256
+checksum. Tags containing a pre-release identifier are marked as pre-releases.
+
+For example, after updating `Cargo.toml` and committing the version change:
+
+```sh
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The generated archive contains the CLI and GUI executables, desktop launcher,
+application icon, README and Makefile. It targets x86_64 Linux and requires the
+GTK4, OpenSSL and PipeWire/PulseAudio runtime dependencies described above.
+
 ## Project status
 
 The audio-to-light streaming path has been tested with a physical Hue Bridge
