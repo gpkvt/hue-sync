@@ -6,7 +6,7 @@
 
 | Guide | Contents |
 | --- | --- |
-| [Getting started](getting-started.md) | Install, pair a Bridge, select an Entertainment area and start syncing. |
+| [Getting started](getting-started.md) | First-time setup, pairing, area selection and playback. |\n| [Installation](installation.md) | Source builds, release archives, runtime dependencies and uninstall. |
 | [Configuration](configuration.md) | Configuration file, defaults, permissions and live settings. |
 | [Troubleshooting](troubleshooting.md) | Audio capture, Bridge connectivity, tray and systemd diagnostics. |
 
