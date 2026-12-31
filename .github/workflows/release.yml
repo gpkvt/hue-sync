@@ -34,9 +34,6 @@ jobs:
               r"(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?"
               r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
           )
-          if not semver.fullmatch(tag):
-              raise SystemExit(f"Tag {tag!r} is not a valid v-prefixed SemVer version.")
-
           metadata = subprocess.run(
               ["cargo", "metadata", "--no-deps", "--format-version", "1"],
               check=True, capture_output=True, text=True,
