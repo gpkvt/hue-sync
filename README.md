@@ -22,10 +22,12 @@ configuration directory with owner-only permissions.
 The desktop interface is a lightweight GTK4 front end to the existing CLI and
 sync engine. It does not duplicate or alter the audio/DTLS implementation.
 It provides Bridge discovery, pairing, Entertainment-area refresh/selection,
-sync start/stop, and a reaction-intensity slider. The slider scales how strongly
-audio features drive the colour changes, from subtle to full intensity. The CLI
-also accepts `hue-sync sync --intensity 0.0..1.0`; its default remains full
-intensity. The CLI remains available for scripting and diagnostics.
+sync start/stop, reaction intensity, light brightness, colour range, and bulb
+colour distribution. Distribution modes are **All bulbs same colour**,
+**Alternate colours**, and **Spectrum across bulbs**. Colour range controls the
+maximum hue separation between bulbs. The CLI exposes the same settings through
+`--intensity`, `--brightness`, `--color-range`, and `--distribution` (`same`,
+`alternate`, or `spectrum`). The CLI remains available for scripting and diagnostics.
 
 The DTLS transport uses the system OpenSSL library. The audio-to-light path has
 been verified against a physical Hue Bridge and Entertainment area.
