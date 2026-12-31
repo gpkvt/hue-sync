@@ -23,7 +23,7 @@ pub fn music_color(features: AudioFeatures, intensity: f32, brightness: f32) -> 
     let treble = features.treble.clamp(0.0, 1.0);
     let beat = features.beat.clamp(0.0, 1.0);
 
-    let red = (bass * intensity + beat * 0.35).clamp(0.0, 1.0);
+    let red = ((bass + beat * 0.35) * intensity).clamp(0.0, 1.0);
     let green = (mid * intensity).clamp(0.0, 1.0);
     let blue = (treble * intensity + (1.0 - intensity) * 0.15).clamp(0.0, 1.0);
 
