@@ -230,6 +230,7 @@ fn build_ui(app: &gtk::Application) {
 
     let service_enabled = Rc::new(Cell::new(systemd_service_enabled()));
     let service_active = Rc::new(Cell::new(systemd_service_active()));
+    let service_toggle_guard = Rc::new(Cell::new(false));
     let service_check = gtk::CheckButton::with_label("Run as a systemd user service (start now and at login)");
     service_check.set_active(service_enabled.get());
     service_check.set_sensitive(systemd_service_installed());
@@ -259,6 +260,10 @@ fn build_ui(app: &gtk::Application) {
     playback_row.append(&start_button);
     playback_row.append(&stop_button);
     root.append(&playback_row);
+    if service_enabled.get() {
+        start_button.set_sensitive(!service_active.get());
+        stop_button.set_sensitive(service_active.get());
+    }
 
     let status = gtk::Label::new(Some("Discover your Hue Bridge to get started."));
     status.set_halign(gtk::Align::Start);
@@ -295,8 +300,18 @@ fn build_ui(app: &gtk::Application) {
         let service_active = service_active.clone();
         let start_button = start_button.clone();
         let stop_button = stop_button.clone();
+        let child = child.clone();
+        let toggle_guard = service_toggle_guard.clone();
         service_check.connect_toggled(move |check| {
+            if toggle_guard.get() { return; }
             let enable = check.is_active();
+            if enable && child.borrow().is_some() {
+                status.set_text("Stop the foreground synchronisation before enabling the systemd service.");
+                toggle_guard.set(true);
+                check.set_active(false);
+                toggle_guard.set(false);
+                return;
+            }
             let result = if enable { systemctl_user(&["enable", "--now", "hue-sync.service"]) }
                          else { systemctl_user(&["disable", "--now", "hue-sync.service"]) };
             match result {
@@ -308,7 +323,9 @@ fn build_ui(app: &gtk::Application) {
                     status.set_text(if enable { "Hue Sync service started and enabled for login." } else { "Hue Sync service stopped and disabled." });
                 }
                 Err(error) => {
+                    toggle_guard.set(true);
                     check.set_active(service_enabled.get());
+                    toggle_guard.set(false);
                     status.set_text(&format!("Could not change systemd service: {error}"));
                 }
             }
