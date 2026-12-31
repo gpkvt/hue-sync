@@ -45,7 +45,7 @@ fn print_help() {
     println!("  hue-sync select-area <id>     Select the Entertainment area to use");
     println!("  hue-sync audio-test           Capture system output and show audio levels");
     println!("  hue-sync audio-apps           List currently active audio applications");
-    println!("  hue-sync sync                Synchronise the selected Hue area with system audio (settings are read live)");
+    println!("  hue-sync sync                Synchronise the selected Hue area with the configured audio source (settings are read live)");
     println!("  hue-sync --help               Show this help");
 }
 
