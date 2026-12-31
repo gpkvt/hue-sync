@@ -169,7 +169,7 @@ mod tests {
     #[test]
     fn silence_produces_zero_features() {
         let mut analyser = AudioAnalyzer::new(AnalyzerConfig::default()).unwrap();
-        let result = analyser.process(&vec![0.0; 2048]).unwrap();
+        let result = analyser.process(&[0.0; 2048]).unwrap();
         assert_abs_diff_eq!(result.level, 0.0, epsilon = 1e-6);
         assert_abs_diff_eq!(result.bass, 0.0, epsilon = 1e-6);
         assert!(!result.is_active());
