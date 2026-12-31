@@ -31,10 +31,9 @@ controls colour saturation, brightness scales the complete output level, and the
 bass/mid/treble balance drives the hue. Reaction speed controls temporal
 interpolation. Distribution modes are **All bulbs same colour**, **Alternate
 colours**, and **Spectrum across bulbs**; colour range controls the maximum hue
-separation between bulbs in the latter two modes. The CLI exposes the same
-settings through `--intensity`, `--speed`, `--brightness`, `--color-range`, and
-`--distribution` (`same`, `alternate`, or `spectrum`). The CLI remains available
-for scripting and diagnostics.
+separation between bulbs in the latter two modes. The CLI remains available for scripting and diagnostics and reads the same saved
+settings as the desktop application. Use `hue-sync audio-apps` to list active
+audio applications.
 
 The DTLS transport uses the system OpenSSL library. The audio-to-light path has
 been verified against a physical Hue Bridge and Entertainment area.
@@ -99,6 +98,7 @@ The CLI is also available:
 ```sh
 hue-sync sync
 hue-sync audio-test
+hue-sync audio-apps
 ```
 
 ## Development
@@ -112,6 +112,6 @@ GitHub Actions runs tests and Clippy on pushes to main and pull requests.
 
 ## Status
 
-The physical Bridge/audio streaming path is working. The first GTK4 desktop
-interface now covers setup and basic playback control. Additional controls and richer live status can be added incrementally without
-changing the proven streaming path.
+The physical Bridge/audio streaming path is working. The GTK4 desktop interface keeps Bridge setup and all configuration in a separate
+Settings window; the main window is focused on playback. Settings are saved and
+applied live, including switching the selected audio source during playback.
