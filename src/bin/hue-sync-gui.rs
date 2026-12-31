@@ -75,6 +75,22 @@ fn build_ui(app: &gtk::Application) {
     select_button.set_halign(gtk::Align::Start);
     root.append(&select_button);
 
+    let intensity_heading = gtk::Label::new(Some("Reaction intensity"));
+    intensity_heading.add_css_class("heading");
+    intensity_heading.set_halign(gtk::Align::Start);
+    root.append(&intensity_heading);
+
+    let intensity_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    let intensity_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
+    intensity_scale.set_value(100.0);
+    intensity_scale.set_draw_value(true);
+    intensity_scale.set_value_pos(gtk::PositionType::Right);
+    intensity_scale.set_hexpand(true);
+    intensity_scale.set_digits(0);
+    intensity_scale.set_tooltip_text(Some("Adjust how strongly music changes the light colours."));
+    intensity_row.append(&intensity_scale);
+    root.append(&intensity_row);
+
     let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
     root.append(&separator);
 
@@ -213,11 +229,13 @@ fn build_ui(app: &gtk::Application) {
         let status = status.clone();
         let stop_button = stop_button.clone();
         let start_button = start_button.clone();
+        let intensity_scale = intensity_scale.clone();
         start_button.clone().connect_clicked(move |_| {
             let status_done = status.clone();
             let stop_done = stop_button.clone();
             let start_done = start_button.clone();
-            let started = run_command(&child, &status, vec!["sync".into()], "Starting audio-to-light synchronisation…", move |output| {
+            let intensity = (intensity_scale.value() / 100.0).clamp(0.0, 1.0);
+            let started = run_command(&child, &status, vec!["sync".into(), "--intensity".into(), format!("{intensity:.2}")], "Starting audio-to-light synchronisation…", move |output| {
                 stop_done.set_sensitive(false);
                 start_done.set_sensitive(true);
                 let message = if output.status.success() {
