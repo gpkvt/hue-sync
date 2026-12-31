@@ -20,27 +20,38 @@ jobs:
 
       - name: Validate SemVer tag
         id: version
-        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          set -euo pipefail
-          tag="${GITHUB_REF_NAME}"
-          if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
-            echo "Tag '$tag' is not a valid v-prefixed SemVer version." >&2
-            exit 1
-          fi
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
 
-          package_version="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "hue-sync"))')"
-          if [[ "$tag" != "v$package_version" ]]; then
-            echo "Tag '$tag' does not match Cargo.toml version 'v$package_version'." >&2
-            exit 1
-          fi
+          tag = os.environ["TAG"]
+          semver = re.compile(
+              r"^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)"
+              r"(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+              r"(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?"
+              r"(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+          )
+          if not semver.fullmatch(tag):
+              raise SystemExit(f"Tag {tag!r} is not a valid v-prefixed SemVer version.")
 
-          echo "version=$package_version" >> "$GITHUB_OUTPUT"
-          if [[ "$package_version" == *-* ]]; then
-            echo "prerelease=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
-          fi
+          metadata = subprocess.run(
+              ["cargo", "metadata", "--no-deps", "--format-version", "1"],
+              check=True, capture_output=True, text=True,
+          )
+          package = next(p for p in json.loads(metadata.stdout)["packages"] if p["name"] == "hue-sync")
+          version = package["version"]
+          if tag != f"v{version}":
+              raise SystemExit(f"Tag {tag!r} does not match Cargo.toml version 'v{version}'.")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"version={version}\\n")
+              output.write(f"prerelease={'true' if '-' in version else 'false'}\\n")
+          PY
 
       - name: Install native build dependencies
         run: |
