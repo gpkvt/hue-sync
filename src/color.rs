@@ -12,6 +12,9 @@ pub struct Rgb {
 
 /// Deterministic music-reactive colour mapping, independent of Hue transport.
 pub fn music_color(features: AudioFeatures, intensity: f32, brightness: f32) -> Rgb {
+    if !features.is_active() || brightness <= 0.0 {
+        return Rgb::default();
+    }
     let intensity = intensity.clamp(0.0, 1.0);
     let brightness = brightness.clamp(0.0, 1.0);
     let scale = brightness * (0.25 + 0.75 * features.level.clamp(0.0, 1.0));
