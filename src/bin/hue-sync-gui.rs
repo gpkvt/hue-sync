@@ -14,6 +14,11 @@ struct Area {
     selected: bool,
 }
 
+struct AudioApp {
+    name: String,
+    source: String,
+}
+
 fn main() {
     let app = gtk::Application::builder()
         .application_id("org.gpkvt.HueSync")
@@ -30,7 +35,8 @@ fn build_ui(app: &gtk::Application) {
         .default_height(620)
         .build();
 
-    let saved_settings = AppConfig::load().map(|config| config.settings).unwrap_or_default();
+    let saved_config = AppConfig::load().unwrap_or_default();
+    let saved_settings = saved_config.settings.clone();
     let root = gtk::Box::new(gtk::Orientation::Vertical, 14);
     let settings_window = gtk::Window::builder()
         .title("Hue Sync Settings")
@@ -140,6 +146,18 @@ fn build_ui(app: &gtk::Application) {
     distribution.set_selected(match saved_settings.distribution.as_str() { "same" => 0, "alternate" => 1, _ => 2 });
     settings_root.append(&distribution);
 
+    let audio_heading = gtk::Label::new(Some("Audio source"));
+    audio_heading.add_css_class("heading");
+    audio_heading.set_halign(gtk::Align::Start);
+    settings_root.append(&audio_heading);
+    let audio_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let audio_source = gtk::DropDown::from_strings(&["System audio"]);
+    audio_source.set_hexpand(true);
+    let refresh_apps_button = gtk::Button::with_label("Refresh apps");
+    audio_row.append(&audio_source);
+    audio_row.append(&refresh_apps_button);
+    settings_root.append(&audio_row);
+
     let speed_heading = gtk::Label::new(Some("Reaction speed"));
     speed_heading.add_css_class("heading");
     speed_heading.set_halign(gtk::Align::Start);
@@ -173,6 +191,7 @@ fn build_ui(app: &gtk::Application) {
 
     let child: Rc<RefCell<Option<Child>>> = Rc::new(RefCell::new(None));
     let areas: Rc<RefCell<Vec<Area>>> = Rc::new(RefCell::new(Vec::new()));
+    let audio_apps: Rc<RefCell<Vec<AudioApp>>> = Rc::new(RefCell::new(Vec::new()));
 
     // Persist controls immediately; the active sync process reloads these values.
     {
@@ -208,6 +227,50 @@ fn build_ui(app: &gtk::Application) {
             }
         });
     }
+
+    {
+        let status = status.clone();
+        let audio_apps = audio_apps.clone();
+        audio_source.connect_selected_notify(move |dropdown| {
+            let selected = dropdown.selected() as usize;
+            let source = if selected == 0 { "system".to_string() } else {
+                audio_apps.borrow().get(selected - 1).map(|app| format!("app:{}", app.source)).unwrap_or_else(|| "system".to_string())
+            };
+            if let Err(error) = update_audio_source(&source) {
+                status.set_text(&format!("Could not save audio source: {error}"));
+            }
+        });
+    }
+    {
+        let child = child.clone();
+        let status = status.clone();
+        let audio_apps = audio_apps.clone();
+        let audio_source = audio_source.clone();
+        let saved_source = saved_config.settings.audio_source.clone();
+        refresh_apps_button.connect_clicked(move |_| {
+            let status_done = status.clone();
+            let audio_apps = audio_apps.clone();
+            let audio_source = audio_source.clone();
+            let saved_source = saved_source.clone();
+            run_command(&child, &status, vec!["audio-apps".into()], "Finding applications with active audio…", move |output| {
+                if !output.status.success() {
+                    status_done.set_text(&format!("Could not list audio applications: {}", command_error(&output)));
+                    return;
+                }
+                let parsed = parse_audio_apps(&String::from_utf8_lossy(&output.stdout));
+                let mut labels = vec!["System audio".to_string()];
+                labels.extend(parsed.iter().map(|app| app.name.clone()));
+                audio_source.set_model(Some(&gtk::StringList::new(&labels.iter().map(String::as_str).collect::<Vec<_>>())));
+                let selected = parsed.iter().position(|app| format!("app:{}", app.source) == saved_source)
+                    .map(|index| index as u32 + 1).unwrap_or(0);
+                audio_source.set_selected(selected);
+                let count = parsed.len();
+                *audio_apps.borrow_mut() = parsed;
+                status_done.set_text(&format!("Found {count} active audio application(s)."));
+            });
+        });
+    }
+
     {
         let status = status.clone();
         speed_scale.connect_value_changed(move |scale| {
@@ -464,6 +527,25 @@ where
         gtk::glib::ControlFlow::Break
     });
     true
+}
+
+
+fn update_audio_source(source: &str) -> anyhow::Result<()> {
+    let mut config = AppConfig::load()?;
+    config.settings.audio_source = source.to_string();
+    config.settings.validate()?;
+    config.save()
+}
+
+fn parse_audio_apps(output: &str) -> Vec<AudioApp> {
+    output.lines().filter_map(|line| {
+        let (binary, name) = line.split_once('\t')?;
+        if binary.trim().is_empty() { return None; }
+        Some(AudioApp {
+            name: if name.trim().is_empty() { binary.to_string() } else { name.trim().to_string() },
+            source: binary.trim().to_string(),
+        })
+    }).collect()
 }
 
 fn update_setting(update: impl FnOnce(&mut SyncSettings)) -> anyhow::Result<()> {
