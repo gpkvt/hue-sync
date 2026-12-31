@@ -1,0 +1,19 @@
+[package]
+name = "hue-sync"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Synchronise Philips Hue Entertainment lights with Linux system audio"
+
+[dependencies]
+anyhow = "1.0"
+rustfft = "6.4"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+approx = "0.5"
+
+[[bin]]
+name = "hue-sync"
+path = "src/main.rs"
