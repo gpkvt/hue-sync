@@ -260,12 +260,13 @@ fn build_ui(app: &gtk::Application) {
         let status = status.clone();
         let audio_apps = audio_apps.clone();
         let audio_source = audio_source.clone();
-        let saved_source = saved_config.settings.audio_source.clone();
         refresh_apps_button.connect_clicked(move |_| {
             let status_done = status.clone();
             let audio_apps = audio_apps.clone();
             let audio_source = audio_source.clone();
-            let saved_source = saved_source.clone();
+            let saved_source = AppConfig::load()
+                .map(|config| config.settings.audio_source)
+                .unwrap_or_else(|_| "system".to_string());
             run_command(&child, &status, vec!["audio-apps".into()], "Finding applications with active audio…", move |output| {
                 if !output.status.success() {
                     status_done.set_text(&format!("Could not list audio applications: {}", command_error(&output)));
