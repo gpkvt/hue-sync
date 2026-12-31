@@ -124,7 +124,7 @@ fn list_audio_apps() -> Result<()> {
         println!("No active audio applications found. Start audio and try again.");
     }
     for app in apps {
-        println!("{}\\t{}", app.binary, app.name);
+        println!("{}\t{}", app.binary, app.name);
     }
     Ok(())
 }
