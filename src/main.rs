@@ -3,7 +3,8 @@ use hue_sync::{
     AnalyzerConfig, AudioAnalyzer,
     audio::SystemAudioCapture,
     bridge::{HueBridgeClient, discover},
-    color::music_color,
+    color::{music_color, Rgb},
+    stream::ChannelColor,
     config::AppConfig,
     dtls::HueDtlsStreamer,
 };
@@ -22,17 +23,26 @@ fn main() -> Result<()> {
         Some("audio-test") => audio_test(),
         Some("sync") => {
             let mut intensity = 1.0_f32;
+            let mut brightness = 1.0_f32;
+            let mut color_range = 360.0_f32;
+            let mut distribution = "spectrum".to_string();
             while let Some(argument) = args.next() {
                 match argument.as_str() {
                     "--intensity" => {
                         intensity = args.next().context("missing value for --intensity")?
                             .parse().context("--intensity must be a number from 0 to 1")?;
                     }
+                    "--brightness" => brightness = args.next().context("missing value for --brightness")?.parse().context("invalid brightness")?,
+                    "--color-range" => color_range = args.next().context("missing value for --color-range")?.parse().context("invalid color range")?,
+                    "--distribution" => distribution = args.next().context("missing value for --distribution")?,
                     other => anyhow::bail!("unknown sync option: {other}"),
                 }
             }
             anyhow::ensure!((0.0..=1.0).contains(&intensity), "--intensity must be between 0 and 1");
-            run_sync(intensity)
+            anyhow::ensure!((0.0..=1.0).contains(&brightness), "--brightness must be between 0 and 1");
+            anyhow::ensure!((0.0..=360.0).contains(&color_range), "--color-range must be between 0 and 360");
+            anyhow::ensure!(["same", "alternate", "spectrum"].contains(&distribution.as_str()), "distribution must be same, alternate, or spectrum");
+            run_sync(intensity, brightness, color_range, &distribution)
         },
         Some("discover") => discover_bridges(),
         Some("pair") => pair(args.next()),
@@ -55,7 +65,7 @@ fn print_help() {
     println!("  hue-sync areas                List configured Entertainment areas");
     println!("  hue-sync select-area <id>     Select the Entertainment area to use");
     println!("  hue-sync audio-test           Capture system output and show audio levels");
-    println!("  hue-sync sync [--intensity 0..1]  Synchronise the selected Hue area with system audio");
+    println!("  hue-sync sync [--intensity 0..1] [--brightness 0..1] [--color-range 0..360] [--distribution same|alternate|spectrum]  Synchronise the selected Hue area with system audio");
     println!("  hue-sync --help               Show this help");
 }
 
@@ -171,7 +181,7 @@ impl Drop for EntertainmentGuard {
     }
 }
 
-fn run_sync(intensity: f32) -> Result<()> {
+fn run_sync(intensity: f32, brightness: f32, color_range: f32, distribution: &str) -> Result<()> {
     const FRAME_SIZE: usize = 2048;
 
     let config = AppConfig::load()?;
@@ -217,10 +227,54 @@ fn run_sync(intensity: f32) -> Result<()> {
     while running.load(Ordering::SeqCst) {
         let samples = capture.read_mono_frame(FRAME_SIZE)?;
         let features = analyser.process(&samples)?;
-        let color = music_color(features, intensity, 1.0);
-        streamer.send_uniform(&channels, color)?;
+        let color = music_color(features, intensity, brightness);
+        let colors: Vec<ChannelColor> = channels.iter().enumerate().map(|(index, &channel_id)| {
+            let fraction = match distribution {
+                "alternate" => if index % 2 == 0 { 0.0 } else { 0.5 },
+                "spectrum" if channels.len() > 1 => index as f32 / (channels.len() - 1) as f32,
+                _ => 0.0,
+            };
+            ChannelColor { channel_id, color: rotate_hue(color, color_range * fraction) }
+        }).collect();
+        streamer.send_colors(&colors)?;
     }
 
     println!("Stopping Hue Entertainment stream...");
     Ok(())
+}
+
+
+fn rotate_hue(color: Rgb, degrees: f32) -> Rgb {
+    if degrees == 0.0 || color == Rgb::default() {
+        return color;
+    }
+    let r = color.red as f32 / 255.0;
+    let g = color.green as f32 / 255.0;
+    let b = color.blue as f32 / 255.0;
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let delta = max - min;
+    let mut hue = if delta == 0.0 {
+        0.0
+    } else if max == r {
+        60.0 * (((g - b) / delta) % 6.0)
+    } else if max == g {
+        60.0 * ((b - r) / delta + 2.0)
+    } else {
+        60.0 * ((r - g) / delta + 4.0)
+    };
+    hue = (hue + degrees).rem_euclid(360.0);
+    let saturation = if max == 0.0 { 0.0 } else { delta / max };
+    let chroma = max * saturation;
+    let x = chroma * (1.0 - (((hue / 60.0) % 2.0) - 1.0).abs());
+    let (rr, gg, bb) = match (hue / 60.0) as u32 {
+        0 => (chroma, x, 0.0), 1 => (x, chroma, 0.0), 2 => (0.0, chroma, x),
+        3 => (0.0, x, chroma), 4 => (x, 0.0, chroma), _ => (chroma, 0.0, x),
+    };
+    let m = max - chroma;
+    Rgb {
+        red: ((rr + m) * 255.0).round() as u8,
+        green: ((gg + m) * 255.0).round() as u8,
+        blue: ((bb + m) * 255.0).round() as u8,
+    }
 }
