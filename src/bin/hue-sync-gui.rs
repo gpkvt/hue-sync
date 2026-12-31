@@ -1,6 +1,8 @@
 use gtk4 as gtk;
 use gtk::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::sync::mpsc;
+use ksni::blocking::TrayMethods;
 use std::net::IpAddr;
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Child, Command, Output, Stdio};
@@ -17,6 +19,55 @@ struct Area {
 struct AudioApp {
     name: String,
     source: String,
+}
+
+enum TrayCommand {
+    Show,
+    Quit,
+}
+
+struct HueSyncTray {
+    sender: mpsc::Sender<TrayCommand>,
+}
+
+impl ksni::Tray for HueSyncTray {
+    fn id(&self) -> String {
+        "org.gpkvt.HueSync".to_string()
+    }
+
+    fn title(&self) -> String {
+        "Hue Sync".to_string()
+    }
+
+    fn icon_name(&self) -> String {
+        "preferences-desktop-color".to_string()
+    }
+
+    fn activate(&mut self, _x: i32, _y: i32) {
+        let _ = self.sender.send(TrayCommand::Show);
+    }
+
+    fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+        use ksni::menu::StandardItem;
+        vec![
+            StandardItem {
+                label: "Show Hue Sync".to_string(),
+                icon_name: "preferences-desktop-color".to_string(),
+                activate: Box::new(|tray: &mut Self| {
+                    let _ = tray.sender.send(TrayCommand::Show);
+                }),
+                ..Default::default()
+            }.into(),
+            StandardItem {
+                label: "Quit".to_string(),
+                icon_name: "application-exit".to_string(),
+                activate: Box::new(|tray: &mut Self| {
+                    let _ = tray.sender.send(TrayCommand::Quit);
+                }),
+                ..Default::default()
+            }.into(),
+        ]
+    }
 }
 
 fn main() {
@@ -167,6 +218,10 @@ fn build_ui(app: &gtk::Application) {
     audio_row.append(&refresh_apps_button);
     settings_root.append(&audio_row);
 
+    let close_to_tray_check = gtk::CheckButton::with_label("Close to system tray and keep running in the background");
+    close_to_tray_check.set_active(saved_settings.close_to_tray);
+    settings_root.append(&close_to_tray_check);
+
     let speed_heading = gtk::Label::new(Some("Reaction speed"));
     speed_heading.add_css_class("heading");
     speed_heading.set_halign(gtk::Align::Start);
@@ -199,6 +254,8 @@ fn build_ui(app: &gtk::Application) {
     root.append(&status);
 
     let child: Rc<RefCell<Option<Child>>> = Rc::new(RefCell::new(None));
+    let close_to_tray = Rc::new(Cell::new(saved_settings.close_to_tray));
+    let force_quit = Rc::new(Cell::new(false));
     let areas: Rc<RefCell<Vec<Area>>> = Rc::new(RefCell::new(Vec::new()));
     let audio_apps: Rc<RefCell<Vec<AudioApp>>> = Rc::new(RefCell::new(
         saved_settings.audio_source.strip_prefix("app:").map(|source| vec![AudioApp {
@@ -206,6 +263,18 @@ fn build_ui(app: &gtk::Application) {
             source: source.to_string(),
         }]).unwrap_or_default()
     ));
+
+    {
+        let status = status.clone();
+        let close_to_tray = close_to_tray.clone();
+        close_to_tray_check.connect_toggled(move |check| {
+            let enabled = check.is_active();
+            close_to_tray.set(enabled);
+            if let Err(error) = update_setting(|settings| settings.close_to_tray = enabled) {
+                status.set_text(&format!("Could not save close-to-tray preference: {error}"));
+            }
+        });
+    }
 
     // Persist controls immediately; the active sync process reloads these values.
     {
@@ -459,12 +528,58 @@ fn build_ui(app: &gtk::Application) {
 
     {
         let child = child.clone();
-        window.connect_close_request(move |_| {
+        let close_to_tray = close_to_tray.clone();
+        let force_quit = force_quit.clone();
+        window.connect_close_request(move |window| {
+            if close_to_tray.get() && !force_quit.get() {
+                window.set_visible(false);
+                return gtk::glib::Propagation::Stop;
+            }
             if let Some(process) = child.borrow().as_ref() {
                 // SAFETY: process.id() is the PID of the live child process managed above.
                 unsafe { libc::kill(process.id() as i32, libc::SIGINT); }
             }
             gtk::glib::Propagation::Proceed
+        });
+    }
+
+    let (tray_sender, tray_receiver) = mpsc::channel();
+    let tray_handle = match (HueSyncTray { sender: tray_sender }).spawn() {
+        Ok(handle) => Some(handle),
+        Err(error) => {
+            close_to_tray_check.set_active(false);
+            close_to_tray_check.set_sensitive(false);
+            close_to_tray.set(false);
+            let _ = update_setting(|settings| settings.close_to_tray = false);
+            status.set_text(&format!("System tray is unavailable; close-to-tray is disabled: {error}"));
+            None
+        }
+    };
+    {
+        let app = app.clone();
+        let window = window.clone();
+        let child = child.clone();
+        let force_quit = force_quit.clone();
+        gtk::glib::timeout_add_local(Duration::from_millis(100), move || {
+            loop {
+                match tray_receiver.try_recv() {
+                    Ok(TrayCommand::Show) => window.present(),
+                    Ok(TrayCommand::Quit) => {
+                        force_quit.set(true);
+                        if let Some(process) = child.borrow().as_ref() {
+                            // SAFETY: this is the live sync child managed by the GUI.
+                            unsafe { libc::kill(process.id() as i32, libc::SIGINT); }
+                        }
+                        window.close();
+                        app.quit();
+                        return gtk::glib::ControlFlow::Break;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => return gtk::glib::ControlFlow::Break,
+                }
+            }
+            let _keep_tray_service_alive = &tray_handle;
+            gtk::glib::ControlFlow::Continue
         });
     }
 
