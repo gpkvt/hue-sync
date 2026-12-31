@@ -21,6 +21,7 @@ fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("audio-test") => audio_test(),
+        Some("audio-apps") => list_audio_apps(),
         Some("sync") => run_sync(),
         Some("discover") => discover_bridges(),
         Some("pair") => pair(args.next()),
@@ -43,6 +44,7 @@ fn print_help() {
     println!("  hue-sync areas                List configured Entertainment areas");
     println!("  hue-sync select-area <id>     Select the Entertainment area to use");
     println!("  hue-sync audio-test           Capture system output and show audio levels");
+    println!("  hue-sync audio-apps           List currently active audio applications");
     println!("  hue-sync sync                Synchronise the selected Hue area with system audio (settings are read live)");
     println!("  hue-sync --help               Show this help");
 }
@@ -116,6 +118,17 @@ fn select_area(area_id: Option<String>) -> Result<()> {
     Ok(())
 }
 
+fn list_audio_apps() -> Result<()> {
+    let apps = hue_sync::audio::applications()?;
+    if apps.is_empty() {
+        println!("No active audio applications found. Start audio and try again.");
+    }
+    for app in apps {
+        println!("{}\\t{}", app.binary, app.name);
+    }
+    Ok(())
+}
+
 fn audio_test() -> Result<()> {
     const FRAME_SIZE: usize = 2048;
 
@@ -127,6 +140,10 @@ fn audio_test() -> Result<()> {
     let mut frames_until_report = 5_u8;
 
     loop {
+        if last_audio_route_check.elapsed() >= Duration::from_millis(500) {
+            capture.refresh_application_routing()?;
+            last_audio_route_check = Instant::now();
+        }
         let samples = capture.read_mono_frame(FRAME_SIZE)?;
         let features = analyser.process(&samples)?;
         frames_until_report -= 1;
@@ -177,7 +194,7 @@ fn run_sync() -> Result<()> {
 
     // Start audio capture before activating the area, so a missing audio server
     // cannot leave the Hue Bridge in streaming mode.
-    let mut capture = SystemAudioCapture::start()?;
+    let mut capture = SystemAudioCapture::start_for_source(&config.settings.audio_source)?;
     let mut analyser = AudioAnalyzer::new(AnalyzerConfig::default())?;
 
     bridge.set_entertainment_stream(&credentials.app_key, area_id, true)?;
@@ -202,6 +219,7 @@ fn run_sync() -> Result<()> {
     let mut settings = AppConfig::load()?.settings;
     settings.validate()?;
     let mut last_settings_check = Instant::now();
+    let mut last_audio_route_check = Instant::now();
     let mut previous_color: Option<Rgb> = None;
     println!("Synchronising audio with Hue area: {}", area.name);
     println!("Press Ctrl+C to stop.");
