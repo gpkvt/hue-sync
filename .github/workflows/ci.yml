@@ -1,4 +1,4 @@
-name: CI
+name: CI # validates the main-branch implementation
 
 on:
   push:
