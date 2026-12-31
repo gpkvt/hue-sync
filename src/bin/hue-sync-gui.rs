@@ -137,7 +137,7 @@ fn build_ui(app: &gtk::Application) {
             }
             status.set_text("Press the physical link button on the Hue Bridge now. Pairing retries for 30 seconds…");
             let status_done = status.clone();
-            run_command(&child, &status, vec!["pair".into(), address], "Waiting for Hue Bridge pairing…", move |output| {
+            run_command(&child, &status, vec!["pair".into(), address], "Press the physical link button on your Hue Bridge now. Pairing retries for 30 seconds…", move |output| {
                 if output.status.success() {
                     status_done.set_text("Bridge paired. Refresh Entertainment areas to continue.");
                 } else {
@@ -345,7 +345,7 @@ fn parse_areas(output: &str) -> Vec<Area> {
         if id.len() != 36 || !id.contains('-') {
             return None;
         }
-        Some(Area { name: name.trim().to_string(), id: id.to_string() })
+        Some(Area { name: name.trim().trim_start_matches("* ").to_string(), id: id.to_string() })
     }).collect()
 }
 
