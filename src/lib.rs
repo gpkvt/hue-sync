@@ -2,6 +2,7 @@
 
 pub mod analysis;
 pub mod audio;
+pub mod bridge;
 pub mod color;
 
 pub use analysis::{AnalyzerConfig, AudioAnalyzer, AudioFeatures};
