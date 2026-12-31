@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result, bail};
 use reqwest::blocking::Client;
-use reqwest::Url;
+use url::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::net::{IpAddr, UdpSocket};
