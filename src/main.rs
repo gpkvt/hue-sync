@@ -141,7 +141,9 @@ fn audio_test() -> Result<()> {
 
     loop {
         if last_audio_route_check.elapsed() >= Duration::from_millis(500) {
-            capture.refresh_application_routing()?;
+            if let Err(error) = capture.refresh_application_routing() {
+                tracing::warn!("Could not refresh selected application audio routing: {error:#}");
+            }
             last_audio_route_check = Instant::now();
         }
         if last_audio_route_check.elapsed() >= Duration::from_millis(500) {
