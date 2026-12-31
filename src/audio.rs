@@ -24,7 +24,7 @@ fn pactl(args: &[&str]) -> Result<String> {
 }
 
 fn sink_inputs() -> Result<Value> {
-    let output = pactl(&["list", "sink-inputs", "--format=json"])?;
+    let output = pactl(&["--format=json", "list", "sink-inputs"])?;
     serde_json::from_str(&output).context("could not parse PulseAudio sink-input list")
 }
 
@@ -78,10 +78,8 @@ impl ApplicationRouting {
             let binary = props.get("application.process.binary").and_then(Value::as_str).unwrap_or("");
             if binary != self.binary { continue; }
             if self.original_sinks.contains_key(&index) { continue; }
-            let target = pactl(&["get-default-sink"])?.trim().to_string();
-            let _ = target;
             // Resolve the sink index of our private null sink by its stable name.
-            let sinks: Value = serde_json::from_str(&pactl(&["list", "sinks", "--format=json"])?)
+            let sinks: Value = serde_json::from_str(&pactl(&["--format=json", "list", "sinks"])?)
                 .context("could not parse PulseAudio sink list")?;
             let target_index = sinks.as_array().and_then(|items| items.iter().find(|item| item.get("name").and_then(Value::as_str) == Some(self.sink_name.as_str())))
                 .and_then(|item| item.get("index")).and_then(Value::as_u64)
