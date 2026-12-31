@@ -9,7 +9,7 @@ the audio playing on the computer.
 - [x] Music-reactive RGB colour mapping.
 - [x] System-output capture through PipeWire's PulseAudio compatibility server.
 - [x] Live audio-level diagnostic command.
-- [ ] Hue Bridge discovery, pairing, and Entertainment-area selection.
+- [x] Hue Bridge SSDP discovery, pairing, and Entertainment-area selection.
 - [ ] Hue Entertainment DTLS streaming.
 - [ ] A small desktop interface for starting and configuring synchronisation.
 
@@ -22,7 +22,7 @@ then downmixes it for analysis.
 On Pop!_OS / Ubuntu, install the distribution packages:
 
 ```sh
-sudo apt install cargo rustc pulseaudio-utils pipewire-pulse
+sudo apt install cargo rustc rust-clippy pulseaudio-utils pipewire-pulse
 ```
 
 The desktop session must be running PipeWire with its PulseAudio compatibility
@@ -60,5 +60,6 @@ GitHub Actions runs tests and Clippy on pushes to main and pull requests.
 
 ## Status
 
-Early development. Audio capture and analysis are implemented; Hue Bridge
-pairing and live light streaming are not yet available.
+Early development. Audio capture, analysis, Bridge pairing, and Entertainment-area
+selection are implemented. DTLS light streaming and the desktop interface are
+still in progress.
