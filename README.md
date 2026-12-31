@@ -26,7 +26,7 @@ The desktop interface is a lightweight GTK4 front end to the existing CLI and
 sync engine. It provides Bridge discovery, pairing, Entertainment-area
 refresh/selection in a separate Settings window, sync start/stop, application audio
 source selection, reaction intensity, reaction speed, light brightness, colour
-range, and bulb colour distribution. Reaction intensity now
+range, bulb colour distribution, and an optional close-to-tray background mode. Reaction intensity now
 controls colour saturation, brightness scales the complete output level, and the
 bass/mid/treble balance drives the hue. Reaction speed controls temporal
 interpolation. Distribution modes are **All bulbs same colour**, **Alternate
@@ -47,8 +47,9 @@ sudo apt install cargo rustc rust-clippy pulseaudio-utils pipewire-pulse libssl-
 ```
 
 The desktop session must be running PipeWire with its PulseAudio compatibility
-service. GTK4 is linked from the distribution; no upstream binaries are
-downloaded or installed by the project.
+service and a StatusNotifierItem-compatible tray host. Rust 1.80 or newer is
+required by the tray integration. GTK4 is linked from the distribution; no
+upstream binaries are downloaded or installed by the project.
 
 ## Build and install
 
@@ -78,7 +79,11 @@ hue-sync-gui
 5. Refresh Entertainment areas and select the area to use.
 
 Bridge discovery, pairing and Entertainment-area selection are available in the
-application Settings window. The same setup is available from the CLI:
+application Settings window. Enable **Close to system tray and keep running in the
+background** there to make the window close button hide Hue Sync instead of exiting.
+The StatusNotifierItem tray menu provides **Show Hue Sync** and **Quit**; quitting
+explicitly stops active synchronisation. The preference is saved between launches.
+The same setup is available from the CLI:
 
 ```sh
 hue-sync discover
