@@ -114,11 +114,12 @@ fn build_ui(app: &gtk::Application) {
                     bridge_address.set_text(&address.to_string());
                     status_done.set_text(&format!("Found Hue Bridge at {address}."));
                 } else {
-                    status_done.set_text(if output.status.success() {
-                        "No Hue Bridge found. Check that the Bridge and computer are on the same network."
+                    let message = if output.status.success() {
+                        "No Hue Bridge found. Check that the Bridge and computer are on the same network.".to_string()
                     } else {
-                        &format!("Discovery failed: {}", command_error(&output))
-                    });
+                        format!("Discovery failed: {}", command_error(&output))
+                    };
+                    status_done.set_text(&message);
                 }
             });
         });
@@ -212,18 +213,19 @@ fn build_ui(app: &gtk::Application) {
         let status = status.clone();
         let stop_button = stop_button.clone();
         let start_button = start_button.clone();
-        start_button.connect_clicked(move |_| {
+        start_button.clone().connect_clicked(move |_| {
             let status_done = status.clone();
             let stop_done = stop_button.clone();
             let start_done = start_button.clone();
             let started = run_command(&child, &status, vec!["sync".into()], "Starting audio-to-light synchronisation…", move |output| {
                 stop_done.set_sensitive(false);
                 start_done.set_sensitive(true);
-                status_done.set_text(if output.status.success() {
-                    "Synchronisation stopped."
+                let message = if output.status.success() {
+                    "Synchronisation stopped.".to_string()
                 } else {
-                    &format!("Synchronisation ended: {}", command_error(&output))
-                });
+                    format!("Synchronisation ended: {}", command_error(&output))
+                };
+                status_done.set_text(&message);
             });
             if started {
                 start_button.set_sensitive(false);
@@ -280,11 +282,16 @@ where
         return false;
     }
 
-    let child = match cli_command()
-        .args(args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+    let is_sync = args.first().is_some_and(|argument| argument == "sync");
+    let mut command = cli_command();
+    command.args(args);
+    if is_sync {
+        // Keep the long-running stream process from blocking on unread output pipes.
+        command.stdout(Stdio::null()).stderr(Stdio::null());
+    } else {
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    }
+    let child = match command.spawn()
     {
         Ok(child) => child,
         Err(error) => {
