@@ -217,4 +217,13 @@ mod tests {
     fn ignores_missing_ssdp_location_header() {
         assert_eq!(header_value("HTTP/1.1 200 OK\r\n\r\n", "location"), None);
     }
+
+    #[test]
+    fn accepts_private_bridge_addresses_only() {
+        assert!(is_local_address("192.168.42.1".parse().unwrap()));
+        assert!(is_local_address("10.0.0.1".parse().unwrap()));
+        assert!(is_local_address("fd00::1".parse().unwrap()));
+        assert!(!is_local_address("8.8.8.8".parse().unwrap()));
+        assert!(!is_local_address("2001:4860:4860::8888".parse().unwrap()));
+    }
 }
