@@ -122,6 +122,17 @@ fn build_ui(app: &gtk::Application) {
     distribution.set_selected(2);
     root.append(&distribution);
 
+    let speed_heading = gtk::Label::new(Some("Reaction speed"));
+    speed_heading.add_css_class("heading");
+    speed_heading.set_halign(gtk::Align::Start);
+    root.append(&speed_heading);
+    let speed_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
+    speed_scale.set_value(50.0);
+    speed_scale.set_draw_value(true);
+    speed_scale.set_hexpand(true);
+    speed_scale.set_tooltip_text(Some("Slow gives smoother, gradual changes; fast reacts immediately to the audio."));
+    root.append(&speed_scale);
+
     let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
     root.append(&separator);
 
@@ -264,6 +275,7 @@ fn build_ui(app: &gtk::Application) {
         let brightness_scale = brightness_scale.clone();
         let range_scale = range_scale.clone();
         let distribution = distribution.clone();
+        let speed_scale = speed_scale.clone();
         start_button.clone().connect_clicked(move |_| {
             let status_done = status.clone();
             let stop_done = stop_button.clone();
@@ -272,7 +284,8 @@ fn build_ui(app: &gtk::Application) {
             let brightness = (brightness_scale.value() / 100.0).clamp(0.0, 1.0);
             let range = range_scale.value();
             let mode = match distribution.selected() { 0 => "same", 1 => "alternate", _ => "spectrum" };
-            let started = run_command(&child, &status, vec!["sync".into(), "--intensity".into(), format!("{intensity:.2}"), "--brightness".into(), format!("{brightness:.2}"), "--color-range".into(), format!("{range:.0}"), "--distribution".into(), mode.into()], "Starting audio-to-light synchronisation…", move |output| {
+            let speed = speed_scale.value() / 100.0;
+            let started = run_command(&child, &status, vec!["sync".into(), "--intensity".into(), format!("{intensity:.2}"), "--brightness".into(), format!("{brightness:.2}"), "--color-range".into(), format!("{range:.0}"), "--distribution".into(), mode.into(), "--speed".into(), format!("{speed:.2}")], "Starting audio-to-light synchronisation…", move |output| {
                 stop_done.set_sensitive(false);
                 start_done.set_sensitive(true);
                 let message = if output.status.success() {
