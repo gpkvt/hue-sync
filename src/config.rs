@@ -17,6 +17,7 @@ pub struct SyncSettings {
     pub distribution: String,
     pub speed: f32,
     pub audio_source: String,
+    pub close_to_tray: bool,
 }
 
 impl Default for SyncSettings {
@@ -28,6 +29,7 @@ impl Default for SyncSettings {
             distribution: "spectrum".to_string(),
             speed: 0.5,
             audio_source: "system".to_string(),
+            close_to_tray: false,
         }
     }
 }
@@ -114,6 +116,11 @@ mod tests {
     #[test]
     fn default_audio_source_is_system_output() {
         assert_eq!(SyncSettings::default().audio_source, "system");
+    }
+
+    #[test]
+    fn close_to_tray_is_disabled_by_default() {
+        assert!(!SyncSettings::default().close_to_tray);
     }
 
     #[test]
