@@ -10,7 +10,7 @@ use hue_sync::{
 };
 use std::net::IpAddr;
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tracing_subscriber::EnvFilter;
 
 fn main() -> Result<()> {
@@ -21,32 +21,7 @@ fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("audio-test") => audio_test(),
-        Some("sync") => {
-            let mut intensity = 1.0_f32;
-            let mut brightness = 1.0_f32;
-            let mut color_range = 360.0_f32;
-            let mut distribution = "spectrum".to_string();
-            let mut speed = 0.5_f32;
-            while let Some(argument) = args.next() {
-                match argument.as_str() {
-                    "--intensity" => {
-                        intensity = args.next().context("missing value for --intensity")?
-                            .parse().context("--intensity must be a number from 0 to 1")?;
-                    }
-                    "--brightness" => brightness = args.next().context("missing value for --brightness")?.parse().context("invalid brightness")?,
-                    "--color-range" => color_range = args.next().context("missing value for --color-range")?.parse().context("invalid color range")?,
-                    "--distribution" => distribution = args.next().context("missing value for --distribution")?,
-                    "--speed" => speed = args.next().context("missing value for --speed")?.parse().context("invalid reaction speed")?,
-                    other => anyhow::bail!("unknown sync option: {other}"),
-                }
-            }
-            anyhow::ensure!((0.0..=1.0).contains(&intensity), "--intensity must be between 0 and 1");
-            anyhow::ensure!((0.0..=1.0).contains(&brightness), "--brightness must be between 0 and 1");
-            anyhow::ensure!((0.0..=360.0).contains(&color_range), "--color-range must be between 0 and 360");
-            anyhow::ensure!(["same", "alternate", "spectrum"].contains(&distribution.as_str()), "distribution must be same, alternate, or spectrum");
-            anyhow::ensure!((0.0..=1.0).contains(&speed), "--speed must be between 0 and 1");
-            run_sync(intensity, brightness, color_range, &distribution, speed)
-        },
+        Some("sync") => run_sync(),
         Some("discover") => discover_bridges(),
         Some("pair") => pair(args.next()),
         Some("areas") => list_areas(),
@@ -68,7 +43,7 @@ fn print_help() {
     println!("  hue-sync areas                List configured Entertainment areas");
     println!("  hue-sync select-area <id>     Select the Entertainment area to use");
     println!("  hue-sync audio-test           Capture system output and show audio levels");
-    println!("  hue-sync sync [--intensity 0..1] [--brightness 0..1] [--color-range 0..360] [--distribution same|alternate|spectrum] [--speed 0..1]  Synchronise the selected Hue area with system audio");
+    println!("  hue-sync sync                Synchronise the selected Hue area with system audio (settings are read live)");
     println!("  hue-sync --help               Show this help");
 }
 
@@ -184,7 +159,7 @@ impl Drop for EntertainmentGuard {
     }
 }
 
-fn run_sync(intensity: f32, brightness: f32, color_range: f32, distribution: &str, speed: f32) -> Result<()> {
+fn run_sync() -> Result<()> {
     const FRAME_SIZE: usize = 2048;
 
     let config = AppConfig::load()?;
@@ -224,15 +199,26 @@ fn run_sync(intensity: f32, brightness: f32, color_range: f32, distribution: &st
     ctrlc::set_handler(move || signal_running.store(false, Ordering::SeqCst))
         .context("could not install Ctrl+C handler")?;
 
+    let mut settings = AppConfig::load()?.settings;
+    settings.validate()?;
+    let mut last_settings_check = Instant::now();
     let mut previous_color: Option<Rgb> = None;
     println!("Synchronising audio with Hue area: {}", area.name);
     println!("Press Ctrl+C to stop.");
 
     while running.load(Ordering::SeqCst) {
+        if last_settings_check.elapsed() >= Duration::from_millis(150) {
+            if let Ok(config) = AppConfig::load() {
+                if config.settings.validate().is_ok() {
+                    settings = config.settings;
+                }
+            }
+            last_settings_check = Instant::now();
+        }
         let samples = capture.read_mono_frame(FRAME_SIZE)?;
         let features = analyser.process(&samples)?;
-        let target = music_color(features, intensity, brightness);
-        let blend = 0.02 + speed * 0.98;
+        let target = music_color(features, settings.intensity, settings.brightness);
+        let blend = 0.02 + settings.speed * 0.98;
         let color = previous_color.map_or(target, |previous| Rgb {
             red: (previous.red as f32 + (target.red as f32 - previous.red as f32) * blend).round() as u8,
             green: (previous.green as f32 + (target.green as f32 - previous.green as f32) * blend).round() as u8,
@@ -240,12 +226,12 @@ fn run_sync(intensity: f32, brightness: f32, color_range: f32, distribution: &st
         });
         previous_color = Some(color);
         let colors: Vec<ChannelColor> = channels.iter().enumerate().map(|(index, &channel_id)| {
-            let fraction = match distribution {
+            let fraction = match settings.distribution.as_str() {
                 "alternate" => if index % 2 == 0 { 0.0 } else { 0.5 },
                 "spectrum" if channels.len() > 1 => index as f32 / (channels.len() - 1) as f32,
                 _ => 0.0,
             };
-            ChannelColor { channel_id, color: rotate_hue(color, color_range * fraction) }
+            ChannelColor { channel_id, color: rotate_hue(color, settings.color_range * fraction) }
         }).collect();
         streamer.send_colors(&colors)?;
     }
