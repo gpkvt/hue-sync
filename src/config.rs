@@ -110,4 +110,19 @@ mod tests {
         assert!(config.hue.is_none());
         assert!(config.entertainment_area.is_none());
     }
+
+    #[test]
+    fn default_audio_source_is_system_output() {
+        assert_eq!(SyncSettings::default().audio_source, "system");
+    }
+
+    #[test]
+    fn audio_source_accepts_system_or_application() {
+        let mut settings = SyncSettings::default();
+        assert!(settings.validate().is_ok());
+        settings.audio_source = "app:firefox".to_string();
+        assert!(settings.validate().is_ok());
+        settings.audio_source = "microphone".to_string();
+        assert!(settings.validate().is_err());
+    }
 }
