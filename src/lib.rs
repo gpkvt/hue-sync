@@ -4,6 +4,7 @@ pub mod analysis;
 pub mod audio;
 pub mod bridge;
 pub mod color;
+pub mod dtls;
 pub mod config;
 pub mod stream;
 
