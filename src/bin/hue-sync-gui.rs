@@ -2,6 +2,7 @@ use gtk4 as gtk;
 use gtk::prelude::*;
 use std::cell::RefCell;
 use std::net::IpAddr;
+use std::os::unix::process::ExitStatusExt;
 use std::process::{Child, Command, Output, Stdio};
 use std::rc::Rc;
 use std::time::Duration;
@@ -274,7 +275,7 @@ where
         return false;
     }
 
-    let child = match Command::new("hue-sync")
+    let child = match cli_command()
         .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -315,7 +316,7 @@ where
                     Ok(output) => callback(output),
                     Err(error) => {
                         let output = Output {
-                            status: std::process::ExitStatus::default(),
+                            status: std::process::ExitStatus::from_raw(1 << 8),
                             stdout: Vec::new(),
                             stderr: error.to_string().into_bytes(),
                         };
@@ -346,4 +347,16 @@ fn parse_areas(output: &str) -> Vec<Area> {
         }
         Some(Area { name: name.trim().to_string(), id: id.to_string() })
     }).collect()
+}
+
+fn cli_command() -> Command {
+    if let Ok(executable) = std::env::current_exe() {
+        if let Some(directory) = executable.parent() {
+            let sibling = directory.join("hue-sync");
+            if sibling.is_file() {
+                return Command::new(sibling);
+            }
+        }
+    }
+    Command::new("hue-sync")
 }
