@@ -82,8 +82,8 @@ fn build_ui(app: &gtk::Application) {
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title("Hue Sync")
-        .default_width(380)
-        .default_height(210)
+        .default_width(440)
+        .default_height(560)
         .build();
 
     let saved_config = AppConfig::load().unwrap_or_default();
@@ -110,7 +110,7 @@ fn build_ui(app: &gtk::Application) {
     heading.add_css_class("title-3");
     heading.set_halign(gtk::Align::Start);
     root.append(&heading);
-    let settings_button = gtk::Button::with_label("Settings");
+    let settings_button = gtk::Button::with_label("Bridge settings…");
     settings_button.set_halign(gtk::Align::Start);
     settings_button.set_margin_top(0);
     root.append(&settings_button);
@@ -166,7 +166,7 @@ fn build_ui(app: &gtk::Application) {
     intensity_scale.set_digits(0);
     intensity_scale.set_tooltip_text(Some("Adjust how strongly music changes the light colours."));
     intensity_row.append(&intensity_scale);
-    settings_root.append(&intensity_row);
+    root.append(&intensity_row);
 
     let brightness_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let brightness_label = gtk::Label::new(Some("Brightness"));
@@ -179,7 +179,7 @@ fn build_ui(app: &gtk::Application) {
     brightness_scale.set_hexpand(true);
     brightness_scale.set_tooltip_text(Some("Maximum brightness of the synced lights."));
     brightness_row.append(&brightness_scale);
-    settings_root.append(&brightness_row);
+    root.append(&brightness_row);
 
     let range_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let range_label = gtk::Label::new(Some("Colour range"));
@@ -193,7 +193,7 @@ fn build_ui(app: &gtk::Application) {
     range_scale.set_hexpand(true);
     range_scale.set_tooltip_text(Some("How far apart the colours can be across the bulbs."));
     range_row.append(&range_scale);
-    settings_root.append(&range_row);
+    root.append(&range_row);
 
     let distribution_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let distribution_label = gtk::Label::new(Some("Bulb colours"));
@@ -204,7 +204,7 @@ fn build_ui(app: &gtk::Application) {
     distribution.set_selected(match saved_settings.distribution.as_str() { "same" => 0, "alternate" => 1, _ => 2 });
     distribution.set_hexpand(true);
     distribution_row.append(&distribution);
-    settings_root.append(&distribution_row);
+    root.append(&distribution_row);
 
     let audio_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let audio_label = gtk::Label::new(Some("Audio source"));
@@ -222,11 +222,11 @@ fn build_ui(app: &gtk::Application) {
     let refresh_apps_button = gtk::Button::with_label("Refresh apps");
     audio_row.append(&audio_source);
     audio_row.append(&refresh_apps_button);
-    settings_root.append(&audio_row);
+    root.append(&audio_row);
 
     let close_to_tray_check = gtk::CheckButton::with_label("Close to system tray and keep running in the background");
     close_to_tray_check.set_active(saved_settings.close_to_tray);
-    settings_root.append(&close_to_tray_check);
+    root.append(&close_to_tray_check);
 
     let speed_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let speed_label = gtk::Label::new(Some("Reaction speed"));
@@ -239,7 +239,7 @@ fn build_ui(app: &gtk::Application) {
     speed_scale.set_hexpand(true);
     speed_scale.set_tooltip_text(Some("Slow gives smoother, gradual changes; fast reacts immediately to the audio."));
     speed_row.append(&speed_scale);
-    settings_root.append(&speed_row);
+    root.append(&speed_row);
 
     let playback_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let start_button = gtk::Button::with_label("Start syncing");
@@ -594,7 +594,22 @@ fn build_ui(app: &gtk::Application) {
     let settings_scroll = gtk::ScrolledWindow::new();
     settings_scroll.set_child(Some(&settings_root));
     settings_scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+    let settings_close_button = gtk::Button::with_label("Close");
+    settings_close_button.set_halign(gtk::Align::End);
+    settings_close_button.set_margin_top(6);
+    settings_root.append(&settings_close_button);
     settings_window.set_child(Some(&settings_scroll));
+    {
+        let settings_window = settings_window.clone();
+        settings_close_button.connect_clicked(move |_| settings_window.set_visible(false));
+    }
+    {
+        let settings_window = settings_window.clone();
+        settings_window.connect_close_request(move |window| {
+            window.set_visible(false);
+            gtk::glib::Propagation::Stop
+        });
+    }
     {
         let settings_window = settings_window.clone();
         settings_button.connect_clicked(move |_| settings_window.present());
