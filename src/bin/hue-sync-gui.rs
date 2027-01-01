@@ -8,7 +8,7 @@ use std::os::unix::process::ExitStatusExt;
 use std::process::{Child, Command, Output, Stdio};
 use std::rc::Rc;
 use std::time::Duration;
-use hue_sync::config::{AppConfig, SyncSettings};
+use hue_sync::config::{AppConfig, AreaLayout, LampPosition, SyncSettings};
 
 struct Area {
     name: String,
@@ -149,9 +149,14 @@ fn build_ui(app: &gtk::Application) {
     area_row.append(&refresh_button);
     settings_root.append(&area_row);
 
+    let area_actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let select_button = gtk::Button::with_label("Use selected area");
     select_button.set_halign(gtk::Align::Start);
-    settings_root.append(&select_button);
+    let edit_layout_button = gtk::Button::with_label("Arrange lamps…");
+    edit_layout_button.set_halign(gtk::Align::Start);
+    area_actions.append(&select_button);
+    area_actions.append(&edit_layout_button);
+    settings_root.append(&area_actions);
 
     let intensity_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let intensity_label = gtk::Label::new(Some("Intensity"));
@@ -541,6 +546,176 @@ fn build_ui(app: &gtk::Application) {
     {
         let child = child.clone();
         let status = status.clone();
+        let areas = areas.clone();
+        let area_dropdown = area_dropdown.clone();
+        edit_layout_button.connect_clicked(move |_| {
+            let selected = area_dropdown.selected() as usize;
+            let area = areas.borrow().get(selected).map(|a| (a.id.clone(), a.name.clone()));
+            let Some((area_id, area_name)) = area else {
+                status.set_text("Refresh the list and select an Entertainment area first.");
+                return;
+            };
+            let status_done = status.clone();
+            run_command(&child, &status, vec!["lamps".into(), area_id.clone()], "Loading lamps and their Hue positions…", move |output| {
+                if !output.status.success() {
+                    status_done.set_text(&format!("Could not load lamps: {}", command_error(&output)));
+                    return;
+                }
+                let mut lamps = parse_lamps(&String::from_utf8_lossy(&output.stdout));
+                if lamps.is_empty() {
+                    status_done.set_text("No lamp channels were returned for this Entertainment area.");
+                    return;
+                }
+                if let Ok(config) = AppConfig::load() {
+                    if let Some(saved) = config.area_layouts.iter().find(|layout| layout.area_id == area_id) {
+                        for lamp in &mut lamps {
+                            if let Some(position) = saved.lamps.iter().find(|p| p.channel_id == lamp.channel_id) {
+                                lamp.x = position.x.clamp(0.0, 1.0);
+                                lamp.y = position.y.clamp(0.0, 1.0);
+                            }
+                        }
+                    }
+                }
+                let editor = gtk::Window::builder()
+                    .title(format!("Arrange lamps — {area_name}"))
+                    .default_width(540)
+                    .default_height(420)
+                    .build();
+                let content = gtk::Box::new(gtk::Orientation::Vertical, 8);
+                content.set_margin_top(12);
+                content.set_margin_bottom(12);
+                content.set_margin_start(12);
+                content.set_margin_end(12);
+                let instruction = gtk::Label::new(Some("Drag each lamp to its position in the room. Positions are saved automatically."));
+                instruction.set_wrap(true);
+                instruction.set_halign(gtk::Align::Start);
+                content.append(&instruction);
+                let canvas = gtk::DrawingArea::new();
+                canvas.set_content_width(500);
+                canvas.set_content_height(300);
+                canvas.set_hexpand(true);
+                canvas.set_vexpand(true);
+                canvas.set_draw_func({
+                    let lamps = lamps.clone();
+                    move |_, cr, width, height| {
+                        cr.set_source_rgb(0.12, 0.13, 0.15);
+                        let _ = cr.paint();
+                        cr.set_source_rgb(0.30, 0.32, 0.35);
+                        cr.set_line_width(1.0);
+                        let _ = cr.rectangle(8.0, 8.0, (width - 16).max(1) as f64, (height - 16).max(1) as f64);
+                        let _ = cr.stroke();
+                        for lamp in &lamps {
+                            let x = 20.0 + lamp.x as f64 * (width - 40).max(1) as f64;
+                            let y = 20.0 + lamp.y as f64 * (height - 40).max(1) as f64;
+                            cr.set_source_rgb(0.95, 0.72, 0.20);
+                            cr.arc(x, y, 13.0, 0.0, std::f64::consts::TAU);
+                            let _ = cr.fill();
+                            cr.set_source_rgb(0.08, 0.08, 0.08);
+                            cr.set_font_size(10.0);
+                            cr.move_to(x - 5.0, y + 3.5);
+                            let _ = cr.show_text(&lamp.channel_id.to_string());
+                            cr.set_source_rgb(0.92, 0.93, 0.95);
+                            cr.move_to((x + 18.0).min(width as f64 - 100.0), y + 4.0);
+                            let _ = cr.show_text(&lamp.name);
+                        }
+                    }
+                });
+                let lamps_state = Rc::new(RefCell::new(lamps));
+                let active = Rc::new(Cell::new(None::<usize>));
+                let drag_origin = Rc::new(Cell::new((0.0_f64, 0.0_f64)));
+                let gesture = gtk::GestureDrag::new();
+                {
+                    let lamps_state = lamps_state.clone();
+                    let active = active.clone();
+                    let drag_origin = drag_origin.clone();
+                    gesture.connect_drag_begin({
+                        let canvas = canvas.clone();
+                        move |_, x, y| {
+                            let width = canvas.width().max(1) as f64;
+                            let height = canvas.height().max(1) as f64;
+                            let lamps = lamps_state.borrow();
+                            let nearest = lamps.iter().enumerate().min_by(|(_, a), (_, b)| {
+                                let ax = 20.0 + a.x as f64 * (width - 40.0);
+                                let ay = 20.0 + a.y as f64 * (height - 40.0);
+                                let bx = 20.0 + b.x as f64 * (width - 40.0);
+                                let by = 20.0 + b.y as f64 * (height - 40.0);
+                                ((ax-x).powi(2)+(ay-y).powi(2)).total_cmp(&((bx-x).powi(2)+(by-y).powi(2)))
+                            }).map(|(index, _)| index);
+                            if let Some(index) = nearest {
+                                let lamp = &lamps[index];
+                                let px = 20.0 + lamp.x as f64 * (width - 40.0);
+                                let py = 20.0 + lamp.y as f64 * (height - 40.0);
+                                if (px-x).powi(2)+(py-y).powi(2) <= 38.0_f64.powi(2) {
+                                    active.set(Some(index));
+                                    drag_origin.set((lamp.x as f64, lamp.y as f64));
+                                }
+                            }
+                        }
+                    });
+                }
+                {
+                    let lamps_state = lamps_state.clone();
+                    let active = active.clone();
+                    let drag_origin = drag_origin.clone();
+                    let canvas = canvas.clone();
+                    gesture.connect_drag_update(move |_, dx, dy| {
+                        if let Some(index) = active.get() {
+                            let width = canvas.width().max(1) as f64;
+                            let height = canvas.height().max(1) as f64;
+                            let (ox, oy) = drag_origin.get();
+                            let mut lamps = lamps_state.borrow_mut();
+                            lamps[index].x = (ox + dx / (width - 40.0).max(1.0)).clamp(0.0, 1.0) as f32;
+                            lamps[index].y = (oy + dy / (height - 40.0).max(1.0)).clamp(0.0, 1.0) as f32;
+                            canvas.queue_draw();
+                        }
+                    });
+                }
+                {
+                    let lamps_state = lamps_state.clone();
+                    let active = active.clone();
+                    let canvas = canvas.clone();
+                    gesture.connect_drag_end(move |_, _, _| {
+                        active.set(None);
+                        let result = (|| -> anyhow::Result<()> {
+                            let mut config = AppConfig::load()?;
+                            let positions = lamps_state.borrow().iter().map(|lamp| LampPosition {
+                                channel_id: lamp.channel_id,
+                                name: lamp.name.clone(),
+                                x: lamp.x,
+                                y: lamp.y,
+                            }).collect();
+                            if let Some(layout) = config.area_layouts.iter_mut().find(|layout| layout.area_id == area_id) {
+                                layout.lamps = positions;
+                            } else {
+                                config.area_layouts.push(AreaLayout { area_id: area_id.clone(), lamps: positions });
+                            }
+                            config.save()
+                        })();
+                        if let Err(error) = result {
+                            eprintln!("Could not save lamp layout: {error:#}");
+                        }
+                        canvas.queue_draw();
+                    });
+                }
+                canvas.add_controller(gesture);
+                content.append(&canvas);
+                let close = gtk::Button::with_label("Close");
+                close.set_halign(gtk::Align::End);
+                {
+                    let editor = editor.clone();
+                    close.connect_clicked(move |_| editor.close());
+                }
+                content.append(&close);
+                editor.set_child(Some(&content));
+                editor.present();
+                status_done.set_text("Lamp layout editor opened. Drag lamps to arrange the room.");
+            });
+        });
+    }
+
+    {
+        let child = child.clone();
+        let status = status.clone();
         let stop_button = stop_button.clone();
         let start_button = start_button.clone();
         let service_enabled = service_enabled.clone();
@@ -770,6 +945,17 @@ fn update_audio_source(source: &str) -> anyhow::Result<()> {
     config.settings.audio_source = source.to_string();
     config.settings.validate()?;
     config.save()
+}
+
+fn parse_lamps(output: &str) -> Vec<LampPosition> {
+    output.lines().filter_map(|line| {
+        let mut fields = line.split('\\t');
+        let channel_id = fields.next()?.parse::<u8>().ok()?;
+        let name = fields.next()?.to_string();
+        let x = fields.next()?.parse::<f32>().ok()?.clamp(0.0, 1.0);
+        let y = fields.next()?.parse::<f32>().ok()?.clamp(0.0, 1.0);
+        Some(LampPosition { channel_id, name, x, y })
+    }).collect()
 }
 
 fn parse_audio_apps(output: &str) -> Vec<AudioApp> {
