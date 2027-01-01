@@ -31,6 +31,8 @@ The default prefix is `~/.local`. Override it with `PREFIX=/path`; use the same 
 
 ## Install a release archive
 
+Release archives are built on Ubuntu 24.04 and need glibc 2.39 or newer. On older systems, build from source.
+
 Download the `hue-sync-VERSION-x86_64-unknown-linux-gnu.tar.gz` asset from the [GitHub Releases page](https://github.com/gpkvt/hue-sync/releases), then extract it:
 
 ~~~sh
