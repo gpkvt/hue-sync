@@ -130,7 +130,7 @@ fn list_audio_apps() -> Result<()> {
 }
 
 fn audio_test() -> Result<()> {
-    const FRAME_SIZE: usize = 2048;
+    const FRAME_SIZE: usize = 512;
 
     println!("Capturing the default system output through PipeWire...");
     println!("Press Ctrl+C to stop.");
@@ -261,7 +261,7 @@ fn run_sync() -> Result<()> {
         };
         // Keep the silence transition soft regardless of the user-selected
         // music reaction speed. Normal playback continues to honour that speed.
-        let blend = if audio_active { 0.02 + settings.speed * 0.98 } else { 0.08 };
+        let blend = if audio_active { 0.65 + settings.speed * 0.35 } else { 0.08 };
         let color = previous_color.map_or(target, |previous| Rgb {
             red: (previous.red as f32 + (target.red as f32 - previous.red as f32) * blend).round() as u8,
             green: (previous.green as f32 + (target.green as f32 - previous.green as f32) * blend).round() as u8,
