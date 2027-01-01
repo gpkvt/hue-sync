@@ -21,7 +21,8 @@ fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("audio-test") => audio_test(),
-        Some("audio-apps") => list_audio_apps(),\n        Some("sync") => run_sync(),
+        Some("audio-apps") => list_audio_apps(),
+        Some("sync") => run_sync(),
         Some("discover") => discover_bridges(),
         Some("pair") => pair(args.next()),
         Some("areas") => list_areas(),
@@ -43,7 +44,8 @@ fn print_help() {
     println!("  hue-sync areas                List configured Entertainment areas");
     println!("  hue-sync select-area <id>     Select the Entertainment area to use");
     println!("  hue-sync audio-test           Capture system output and show audio levels");
-    println!("  hue-sync audio-apps           List currently active audio applications");\n    println!("  hue-sync sync                Synchronise the selected Hue area with the configured audio source (settings are read live)");
+    println!("  hue-sync audio-apps           List currently active audio applications");
+    println!("  hue-sync sync                Synchronise the selected Hue area with the configured audio source (settings are read live)");
     println!("  hue-sync --help               Show this help");
 }
 
