@@ -6,6 +6,12 @@ All notable changes to Hue Sync are documented here. This project follows [Seman
 
 No unreleased changes.
 
+## [0.1.2] - 2027-01-01
+
+### Changed
+
+- Unify the appearance, sizing and alignment of all lighting control sliders.
+
 ## [0.1.1] - 2027-01-01
 
 ### Changed
