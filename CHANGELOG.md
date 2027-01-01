@@ -4,6 +4,10 @@ All notable changes to Hue Sync are documented here. This project follows [Seman
 
 ## Unreleased
 
+### Changed
+
+- During short silent gaps, retain the last music colour and gently breathe the lights instead of switching them off; resume audio reaction when sound returns.
+
 ### Added
 
 - GTK4 desktop application alongside the command-line interface.
