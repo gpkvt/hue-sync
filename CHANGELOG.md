@@ -10,7 +10,7 @@ No unreleased changes.
 
 ### Fixed
 
-- The `hue-sync` program in the 0.1.2 to 0.1.4 release archives required glibc 2.43 and did not start on Ubuntu or Pop!_OS 24.04. Release archives are now built on Ubuntu 24.04 and need glibc 2.39 or newer.
+- The `hue-sync` program in the 0.1.0 to 0.1.4 release archives required glibc 2.43 and did not start on Ubuntu or Pop!_OS 24.04. Release archives are now built on Ubuntu 24.04 and need glibc 2.39 or newer.
 
 ## [0.1.4] - 2027-01-01
 
