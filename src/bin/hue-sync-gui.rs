@@ -563,6 +563,7 @@ fn build_ui(app: &gtk::Application) {
             let status_done = status.clone();
             let child = child.clone();
             let settings_window = settings_window.clone();
+            let child_for_callback = child.clone();
             run_command(&child, &status, vec!["devices".into()], "Finding Hue lamps that support Entertainment streaming…", move |output| {
                 if !output.status.success() {
                     status_done.set_text(&format!("Could not list compatible lamps: {}", command_error(&output)));
@@ -601,7 +602,7 @@ fn build_ui(app: &gtk::Application) {
                     selections.borrow_mut().push((device.service_id, check));
                 }
                 {
-                    let child = child.clone();
+                    let child = child_for_callback.clone();
                     let status_done = status_done.clone();
                     let selections = selections.clone();
                     dialog.connect_response(move |dialog, response| {
