@@ -16,6 +16,7 @@ A native Linux application that synchronises Philips Hue Entertainment lights wi
 - Uses low-latency audio capture and fast colour updates to reduce the delay between sound and light.
 - Applies lighting and audio-source preference changes live while synchronisation is running.
 - Keeps the last colour softly breathing during short silent gaps between tracks, then resumes music reaction when audio returns.
+- Lists and activates Hue scenes while synchronisation is stopped.
 - Saves Bridge credentials and preferences in a private per-user configuration file.
 - Provides an optional system tray and systemd user service.
 - Can start hidden in the tray and optionally start audio synchronisation automatically when the GUI opens.
@@ -118,6 +119,8 @@ hue-sync devices
 hue-sync create-area "Living room" <service-id>...
 hue-sync lamps <area-id>
 hue-sync select-area <area-id>
+hue-sync scenes
+hue-sync activate-scene <scene-id>
 hue-sync audio-test
 hue-sync audio-apps
 hue-sync sync
