@@ -36,7 +36,7 @@ Start **Hue Sync** from the desktop launcher or run `hue-sync-gui`.
 3. Start pairing. When prompted, press the physical link button on the Bridge. Pairing retries for up to 30 seconds.
 4. Refresh the Entertainment-area list. Select an existing area or choose **New area…**.
 5. When creating an area, enter a name and select the compatible lamps to include. Hue Sync creates the Entertainment area on the Bridge and selects it.
-6. Choose **Arrange lamps…** and drag the lamp markers to match their physical positions in the room. The layout is saved locally for that Entertainment area.
+6. Choose **Arrange lamps…** and drag the lamp markers to match their physical positions in the room, seen from above with the front (screen) at the top. The layout is saved locally for that Entertainment area.
 7. Close Bridge settings to return to the main controls.
 
 Pairing creates an application key and Entertainment client key. They are saved locally in the Hue Sync configuration.

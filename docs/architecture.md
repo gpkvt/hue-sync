@@ -19,7 +19,7 @@ The capture format is 48 kHz stereo floating-point PCM. Capture requests a 5 ms 
 
 `analysis.rs` computes audio features from frames using FFT and level/transient analysis. Features include overall level, bass, midrange, treble and beat/transient strength.
 
-`color.rs` maps those features to RGB output. Intensity affects saturation and brightness scales output. The sync loop smooths changes using reaction speed. Distribution and colour-range settings rotate hue across Entertainment channels; shared-colour mode intentionally does not apply channel separation. When a saved spatial layout exists, each channel's horizontal and vertical position determines its hue offset, so lights at different positions react with distinct colours.
+`color.rs` maps those features to RGB output. Intensity affects saturation and brightness scales output. The sync loop smooths changes using reaction speed. Distribution and colour-range settings rotate hue across Entertainment channels; shared-colour mode intentionally does not apply channel separation. Each channel's horizontal and vertical position determines its hue offset, so lights at different positions react with distinct colours. Positions come from the layout saved in Hue Sync, or from the Bridge for lamps without a saved position; if all lamps share one spot, they are spread in channel order instead.
 
 ## Bridge control and transport
 

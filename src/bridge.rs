@@ -51,6 +51,15 @@ pub struct HuePosition {
     pub z: f32,
 }
 
+impl HuePosition {
+    /// Position on a top-down room plan: (0, 0) is the front left corner.
+    /// Hue uses -1..1 with y pointing to the front of the room, where the Hue
+    /// app shows the screen, while the plan's y axis points down.
+    pub fn on_plan(&self) -> (f32, f32) {
+        (((self.x + 1.0) / 2.0).clamp(0.0, 1.0), ((1.0 - self.y) / 2.0).clamp(0.0, 1.0))
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct HueChannelMember {
     pub service: HueResourceIdentifier,
@@ -262,12 +271,8 @@ impl HueBridgeClient {
                 let device_id = service_to_device.get(&member.service.rid)?;
                 device_names.get(device_id).cloned()
             }).unwrap_or_else(|| format!("Lamp {}", channel.channel_id));
-            lamps.push(HueEntertainmentLamp {
-                channel_id: channel.channel_id,
-                name,
-                x: ((channel.position.x + 1.0) / 2.0).clamp(0.0, 1.0),
-                y: ((channel.position.y + 1.0) / 2.0).clamp(0.0, 1.0),
-            });
+            let (x, y) = channel.position.on_plan();
+            lamps.push(HueEntertainmentLamp { channel_id: channel.channel_id, name, x, y });
         }
         Ok(lamps)
     }
@@ -575,6 +580,13 @@ mod tests {
             ("s1", "upstairs", "Relax"),
         ].map(|(id, group, name)| (id.to_string(), group.to_string(), name.to_string()));
         assert_eq!(result, expected);
+    }
+
+    #[test]
+    fn front_of_the_room_is_at_the_top_of_the_plan() {
+        assert_eq!(HuePosition { x: -1.0, y: 1.0, z: 0.0 }.on_plan(), (0.0, 0.0));
+        assert_eq!(HuePosition { x: 1.0, y: -1.0, z: 0.0 }.on_plan(), (1.0, 1.0));
+        assert_eq!(HuePosition::default().on_plan(), (0.5, 0.5));
     }
 
     #[test]
