@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use hue_sync::{
     AnalyzerConfig, AudioAnalyzer,
     audio::SystemAudioCapture,
-    bridge::{HueBridgeClient, discover},
+    bridge::{HueAvailableLamp, HueBridgeClient, HueEntertainmentLamp, discover},
     color::{music_color, Rgb},
     stream::ChannelColor,
     config::AppConfig,
@@ -107,12 +107,21 @@ fn list_areas() -> Result<()> {
     Ok(())
 }
 
+// The GUI parses these tab-separated lines; keep the field order stable.
+fn available_lamp_line(lamp: &HueAvailableLamp) -> String {
+    format!("{}\t{}", lamp.service_id, lamp.name)
+}
+
+fn entertainment_lamp_line(lamp: &HueEntertainmentLamp) -> String {
+    format!("{}\t{}\t{:.4}\t{:.4}", lamp.channel_id, lamp.name, lamp.x, lamp.y)
+}
+
 fn list_available_lamps() -> Result<()> {
     let config = AppConfig::load()?;
     let credentials = config.hue.context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
     let bridge = HueBridgeClient::new(credentials.bridge)?;
     for lamp in bridge.available_entertainment_lamps(&credentials.app_key)? {
-        println!("{}\\t{}", lamp.service_id, lamp.name);
+        println!("{}", available_lamp_line(&lamp));
     }
     Ok(())
 }
@@ -127,7 +136,7 @@ fn create_area(arguments: Vec<String>) -> Result<()> {
     let id = bridge.create_entertainment_area(&credentials.app_key, name, service_ids)?;
     config.entertainment_area = Some(id.clone());
     config.save()?;
-    println!("{name}\\t{id}");
+    println!("{name}\t{id}");
     Ok(())
 }
 
@@ -140,7 +149,7 @@ fn list_lamps(area_id: Option<String>) -> Result<()> {
     let area = areas.iter().find(|area| area.id == area_id)
         .with_context(|| format!("Entertainment area not found: {area_id}"))?;
     for lamp in bridge.entertainment_lamps(&credentials.app_key, area)? {
-        println!("{}\\t{}\\t{:.4}\\t{:.4}", lamp.channel_id, lamp.name, lamp.x, lamp.y);
+        println!("{}", entertainment_lamp_line(&lamp));
     }
     Ok(())
 }
@@ -417,5 +426,25 @@ mod silence_tests {
         let color = Rgb { red: 200, green: 100, blue: 50 };
         let dimmed = scale_color(color, 0.25);
         assert_eq!(dimmed, Rgb { red: 50, green: 25, blue: 13 });
+    }
+}
+
+#[cfg(test)]
+mod output_tests {
+    use super::*;
+
+    #[test]
+    fn available_lamps_are_tab_separated() {
+        let lamp = HueAvailableLamp { service_id: "abc-123".into(), name: "Desk lamp".into() };
+        assert_eq!(available_lamp_line(&lamp).split('\t').collect::<Vec<_>>(), ["abc-123", "Desk lamp"]);
+    }
+
+    #[test]
+    fn entertainment_lamps_are_tab_separated() {
+        let lamp = HueEntertainmentLamp { channel_id: 3, name: "Desk lamp".into(), x: 0.25, y: 1.0 };
+        assert_eq!(
+            entertainment_lamp_line(&lamp).split('\t').collect::<Vec<_>>(),
+            ["3", "Desk lamp", "0.2500", "1.0000"]
+        );
     }
 }
