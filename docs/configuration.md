@@ -35,7 +35,7 @@ close_to_tray = false
 
 Bridge credentials and the selected Entertainment-area ID are also stored in this file. They are managed by Bridge setup; do not edit credential fields manually.
 
-The scene chosen under **Normal scene** is stored in a `[normal_scene]` table with its Bridge `id` and display `name`. Pairing with a Bridge clears it.
+The **Normal scene** is stored in a `[normal_scene]` table with its Bridge `id` and display `name`. Pairing with a Bridge clears it.
 
 ## Application audio selector
 

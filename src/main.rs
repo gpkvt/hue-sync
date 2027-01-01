@@ -31,6 +31,7 @@ fn main() -> Result<()> {
         Some("create-area") => create_area(args.collect()),
         Some("select-area") => select_area(args.next()),
         Some("scenes") => list_scenes(),
+        Some("activate-scene") => activate_scene(args.next()),
         Some("select-scene") => select_scene(args.next()),
         Some("scene") => activate_normal_scene(),
         Some("--help" | "-h") | None => {
@@ -52,7 +53,8 @@ fn print_help() {
     println!("  hue-sync devices              List compatible lamps for a new Entertainment area");
     println!("  hue-sync create-area <name> <service-id>...  Create an Entertainment area");
     println!("  hue-sync select-area <id>     Select the Entertainment area to use");
-    println!("  hue-sync scenes               List Hue scenes with their room or zone");
+    println!("  hue-sync scenes               List the scenes stored on the Bridge");
+    println!("  hue-sync activate-scene <id>  Activate a scene (only while no synchronisation is active)");
     println!("  hue-sync select-scene <id>    Select the normal scene to return to after syncing");
     println!("  hue-sync scene                Switch the lights to the selected normal scene");
     println!("  hue-sync audio-test           Capture system output and show audio levels");
@@ -123,6 +125,10 @@ fn entertainment_lamp_line(lamp: &HueEntertainmentLamp) -> String {
     format!("{}\t{}\t{:.4}\t{:.4}", lamp.channel_id, lamp.name, lamp.x, lamp.y)
 }
 
+fn scene_line(scene: &HueScene) -> String {
+    format!("{}\t{}\t{}", scene.id, scene.group, scene.name)
+}
+
 fn list_available_lamps() -> Result<()> {
     let config = AppConfig::load()?;
     let credentials = config.hue.context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
@@ -178,21 +184,33 @@ fn select_area(area_id: Option<String>) -> Result<()> {
     Ok(())
 }
 
-// The GUI parses these tab-separated lines; keep the field order stable.
-fn scene_line(scene: &HueScene) -> String {
-    format!("{}\t{}", scene.id, scene_label(scene))
-}
-
 fn scene_label(scene: &HueScene) -> String {
-    if scene.group.is_empty() { scene.name.clone() } else { format!("{} – {}", scene.group, scene.name) }
+    format!("{} – {}", scene.group, scene.name)
 }
 
 fn list_scenes() -> Result<()> {
     let config = AppConfig::load()?;
     let credentials = config.hue.context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
-    for scene in HueBridgeClient::new(credentials.bridge)?.scenes(&credentials.app_key)? {
+    let scenes = HueBridgeClient::new(credentials.bridge)?.scenes(&credentials.app_key)?;
+    if scenes.is_empty() {
+        println!("No scenes found. Create one in the Philips Hue app first.");
+    }
+    for scene in scenes {
         println!("{}", scene_line(&scene));
     }
+    Ok(())
+}
+
+fn activate_scene(scene_id: Option<String>) -> Result<()> {
+    let scene_id = scene_id.context("usage: hue-sync activate-scene <scene-id>")?;
+    let config = AppConfig::load()?;
+    let credentials = config.hue.context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
+    let bridge = HueBridgeClient::new(credentials.bridge)?;
+    let scenes = bridge.scenes(&credentials.app_key)?;
+    let scene = scenes.iter().find(|scene| scene.id == scene_id)
+        .with_context(|| format!("scene not found: {scene_id}"))?;
+    bridge.activate_scene(&credentials.app_key, &scene.id)?;
+    println!("Activated scene: {} ({})", scene.name, scene.group);
     Ok(())
 }
 
@@ -492,19 +510,17 @@ mod output_tests {
     }
 
     #[test]
-    fn scenes_are_tab_separated_and_include_the_room() {
-        let mut scene = HueScene { id: "abc-123".into(), name: "Bright".into(), group: "Living room".into() };
-        assert_eq!(scene_line(&scene), "abc-123\tLiving room – Bright");
-        scene.group.clear();
-        assert_eq!(scene_line(&scene), "abc-123\tBright");
-    }
-
-    #[test]
     fn entertainment_lamps_are_tab_separated() {
         let lamp = HueEntertainmentLamp { channel_id: 3, name: "Desk lamp".into(), x: 0.25, y: 1.0 };
         assert_eq!(
             entertainment_lamp_line(&lamp).split('\t').collect::<Vec<_>>(),
             ["3", "Desk lamp", "0.2500", "1.0000"]
         );
+    }
+
+    #[test]
+    fn scenes_are_tab_separated() {
+        let scene = HueScene { id: "abc-123".into(), name: "Relax".into(), group: "Living room".into() };
+        assert_eq!(scene_line(&scene).split('\t').collect::<Vec<_>>(), ["abc-123", "Living room", "Relax"]);
     }
 }

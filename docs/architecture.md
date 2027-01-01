@@ -25,6 +25,8 @@ The capture format is 48 kHz stereo floating-point PCM. Capture requests a 5 ms 
 
 `bridge.rs` discovers local Bridges using mDNS, Philips' discovery endpoint as a fallback, and legacy SSDP. Pairing requests a Bridge application key and Entertainment client key after the physical link button is pressed. The Bridge API lists and creates Entertainment areas and activates or deactivates the selected area. Creation submits compatible Entertainment renderer services and their initial positions to the Bridge; the Bridge creates the channel configuration. For layout editing, the application resolves each channel member's Entertainment resource to its owning Hue device before reading the device name; channel-member resource IDs are not treated as light IDs. The GTK editor displays the actual Entertainment channels on a two-dimensional canvas and allows them to be dragged into place. Their normalized positions are stored locally per Entertainment-area ID in `area_layouts`; the Hue Bridge's Entertainment configuration is not modified.
 
+Scenes are listed from the Bridge's `scene` resources and labelled with their room or zone. Before recalling one, the client checks that no Entertainment area is active, which covers foreground, service and command-line synchronisation as well as other streaming applications. The GUI additionally disables its scene controls while it knows synchronisation is running.
+
 `stream.rs` encodes HueStream v2 packets with the selected Entertainment-area identifier and per-channel RGB values.
 
 `dtls.rs` establishes a DTLS 1.2 PSK connection to the Bridge Entertainment endpoint and sends encoded UDP datagrams. The application key is the PSK identity; the client key is decoded for the PSK.

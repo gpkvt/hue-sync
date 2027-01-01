@@ -83,7 +83,7 @@ pub struct HueEntertainmentLamp {
 pub struct HueScene {
     pub id: String,
     pub name: String,
-    /// Room or zone the scene belongs to; empty when it has none.
+    /// Name of the room or zone the scene belongs to.
     pub group: String,
 }
 
@@ -272,31 +272,6 @@ impl HueBridgeClient {
         Ok(lamps)
     }
 
-    /// List the scenes stored on the Bridge with the room or zone they belong to.
-    pub fn scenes(&self, app_key: &str) -> Result<Vec<HueScene>> {
-        let scenes = self.get_resource_collection(app_key, "scene")?;
-        let mut groups = self.get_resource_collection(app_key, "room")?;
-        groups.extend(self.get_resource_collection(app_key, "zone")?);
-        Ok(resolve_scenes(&scenes, &groups))
-    }
-
-    /// Switch a scene's room or zone to that scene.
-    pub fn activate_scene(&self, app_key: &str, scene_id: &str) -> Result<()> {
-        let endpoint = format!("https://{}/clip/v2/resource/scene/{}", self.address, scene_id);
-        let response = self.http.put(endpoint)
-            .header("hue-application-key", app_key)
-            .json(&serde_json::json!({ "recall": { "action": "active" } }))
-            .send()
-            .context("could not activate the Hue scene")?
-            .error_for_status()
-            .context("Hue Bridge rejected the scene; it may have been deleted")?;
-        let payload: Value = response.json().context("Hue Bridge returned invalid scene data")?;
-        if let Some(error) = payload.pointer("/errors/0") {
-            bail!("Hue Bridge reported a scene error: {error}");
-        }
-        Ok(())
-    }
-
     fn get_resource_collection(&self, app_key: &str, resource: &str) -> Result<Vec<Value>> {
         let endpoint = format!("https://{}/clip/v2/resource/{}", self.address, resource);
         let response = self.http.get(endpoint)
@@ -354,18 +329,55 @@ impl HueBridgeClient {
         }
         Ok(payload.data)
     }
+
+    /// List the scenes stored on the Bridge, sorted by room or zone and name.
+    pub fn scenes(&self, app_key: &str) -> Result<Vec<HueScene>> {
+        let scenes = self.get_resource_collection(app_key, "scene")?;
+        let mut groups = self.get_resource_collection(app_key, "room")?;
+        groups.extend(self.get_resource_collection(app_key, "zone")?);
+        Ok(scenes_from_resources(&scenes, &groups))
+    }
+
+    /// Recall a scene. The lights of a streaming Entertainment area are under
+    /// stream control, so this is refused while any area is active.
+    pub fn activate_scene(&self, app_key: &str, scene_id: &str) -> Result<()> {
+        if let Some(area) = streaming_area(&self.entertainment_areas(app_key)?) {
+            bail!("Entertainment area \"{}\" is currently streaming; stop synchronisation before activating a scene", area.name);
+        }
+        let endpoint = format!("https://{}/clip/v2/resource/scene/{}", self.address, scene_id);
+        let response = self.http.put(endpoint)
+            .header("hue-application-key", app_key)
+            .json(&serde_json::json!({ "recall": { "action": "active" } }))
+            .send()
+            .context("could not activate the Hue scene")?
+            .error_for_status()
+            .context("Hue Bridge rejected the scene activation")?;
+        let payload: Value = response.json()
+            .context("Hue Bridge returned invalid scene-activation data")?;
+        if let Some(error) = payload.pointer("/errors/0") {
+            bail!("Hue Bridge reported a scene-activation error: {error}");
+        }
+        Ok(())
+    }
 }
 
-fn resolve_scenes(scenes: &[Value], groups: &[Value]) -> Vec<HueScene> {
-    let text = |value: &Value, pointer: &str| value.pointer(pointer).and_then(Value::as_str).map(str::to_string);
-    let group_names: std::collections::HashMap<String, String> = groups.iter()
-        .filter_map(|group| Some((text(group, "/id")?, text(group, "/metadata/name")?)))
-        .collect();
-    let mut result: Vec<HueScene> = scenes.iter().filter_map(|scene| Some(HueScene {
-        id: text(scene, "/id")?,
-        name: text(scene, "/metadata/name")?,
-        group: text(scene, "/group/rid").and_then(|id| group_names.get(&id).cloned()).unwrap_or_default(),
-    })).collect();
+fn streaming_area(areas: &[HueEntertainmentArea]) -> Option<&HueEntertainmentArea> {
+    areas.iter().find(|area| area.status == "active")
+}
+
+fn scenes_from_resources(scenes: &[Value], groups: &[Value]) -> Vec<HueScene> {
+    let group_names: std::collections::HashMap<&str, &str> = groups.iter().filter_map(|group| {
+        Some((group.get("id")?.as_str()?, group.pointer("/metadata/name")?.as_str()?))
+    }).collect();
+    let mut result: Vec<HueScene> = scenes.iter().filter_map(|scene| {
+        let group_id = scene.pointer("/group/rid").and_then(Value::as_str).unwrap_or_default();
+        Some(HueScene {
+            id: scene.get("id")?.as_str()?.to_string(),
+            name: scene.pointer("/metadata/name").and_then(Value::as_str).unwrap_or("Hue scene").to_string(),
+            // Scenes can also belong to the whole home, which has no name.
+            group: group_names.get(group_id).copied().unwrap_or("Home").to_string(),
+        })
+    }).collect();
     result.sort_by_key(|scene| (scene.group.to_lowercase(), scene.name.to_lowercase()));
     result
 }
@@ -528,23 +540,6 @@ mod tests {
     }
 
     #[test]
-    fn scenes_are_named_and_sorted_by_room() {
-        let scenes = [
-            serde_json::json!({ "id": "s1", "metadata": { "name": "Relax" }, "group": { "rid": "r1", "rtype": "room" } }),
-            serde_json::json!({ "id": "s2", "metadata": { "name": "Bright" }, "group": { "rid": "r1", "rtype": "room" } }),
-            serde_json::json!({ "id": "s3", "metadata": { "name": "Read" }, "group": { "rid": "z1", "rtype": "zone" } }),
-            serde_json::json!({ "metadata": { "name": "No id" } }),
-        ];
-        let groups = [
-            serde_json::json!({ "id": "r1", "metadata": { "name": "Living room" } }),
-            serde_json::json!({ "id": "z1", "metadata": { "name": "Desk" } }),
-        ];
-        let resolved = resolve_scenes(&scenes, &groups);
-        let summary: Vec<_> = resolved.iter().map(|s| (s.id.as_str(), s.group.as_str(), s.name.as_str())).collect();
-        assert_eq!(summary, [("s3", "Desk", "Read"), ("s2", "Living room", "Bright"), ("s1", "Living room", "Relax")]);
-    }
-
-    #[test]
     fn ignores_missing_ssdp_location_header() {
         assert_eq!(header_value("HTTP/1.1 200 OK\r\n\r\n", "location"), None);
     }
@@ -556,5 +551,40 @@ mod tests {
         assert!(is_local_address("fd00::1".parse().unwrap()));
         assert!(!is_local_address("8.8.8.8".parse().unwrap()));
         assert!(!is_local_address("2001:4860:4860::8888".parse().unwrap()));
+    }
+
+    #[test]
+    fn scenes_are_named_after_their_group_and_sorted() {
+        let scenes = [
+            serde_json::json!({ "id": "s1", "metadata": { "name": "Relax" }, "group": { "rid": "z1", "rtype": "zone" } }),
+            serde_json::json!({ "id": "s2", "metadata": { "name": "Read" }, "group": { "rid": "r1", "rtype": "room" } }),
+            serde_json::json!({ "id": "s3", "metadata": { "name": "Bright" }, "group": { "rid": "r1", "rtype": "room" } }),
+            serde_json::json!({ "id": "s4", "metadata": { "name": "All" }, "group": { "rid": "h1", "rtype": "bridge_home" } }),
+        ];
+        let groups = [
+            serde_json::json!({ "id": "r1", "metadata": { "name": "Bedroom" } }),
+            serde_json::json!({ "id": "z1", "metadata": { "name": "upstairs" } }),
+        ];
+        let result: Vec<_> = scenes_from_resources(&scenes, &groups).into_iter()
+            .map(|scene| (scene.id, scene.group, scene.name))
+            .collect();
+        let expected = [
+            ("s3", "Bedroom", "Bright"),
+            ("s2", "Bedroom", "Read"),
+            ("s4", "Home", "All"),
+            ("s1", "upstairs", "Relax"),
+        ].map(|(id, group, name)| (id.to_string(), group.to_string(), name.to_string()));
+        assert_eq!(result, expected);
+    }
+
+    #[test]
+    fn only_active_areas_count_as_streaming() {
+        let mut areas: Vec<HueEntertainmentArea> = serde_json::from_value(serde_json::json!([
+            { "id": "a", "name": "TV", "status": "inactive" },
+            { "id": "b", "name": "Desk", "status": "inactive" }
+        ])).unwrap();
+        assert!(streaming_area(&areas).is_none());
+        areas[1].status = "active".to_string();
+        assert_eq!(streaming_area(&areas).unwrap().id, "b");
     }
 }

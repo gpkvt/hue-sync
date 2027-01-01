@@ -4,10 +4,14 @@ All notable changes to Hue Sync are documented here. This project follows [Seman
 
 ## Unreleased
 
+No unreleased changes.
+
+## [0.1.4] - 2027-01-01
+
 ### Added
 
-- **Switch to normal scene** button that returns the lights to a Hue scene of your choice once syncing has stopped. Choose the scene under **Normal scene** in the main window.
-- `hue-sync scenes`, `hue-sync select-scene` and `hue-sync scene` commands.
+- Hue scene control: choose and activate a Bridge scene from the main window, or use `hue-sync scenes` and `hue-sync activate-scene <scene-id>`. Scenes can only be activated while synchronisation is not active.
+- Normal scene: save one scene with **Set** and return to it with **Switch** after syncing, or use `hue-sync select-scene <scene-id>` and `hue-sync scene`.
 
 ### Fixed
 
