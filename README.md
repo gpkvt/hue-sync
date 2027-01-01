@@ -13,6 +13,7 @@ A native Linux application that synchronises Philips Hue Entertainment lights wi
 - Streams music-reactive RGB colours to a Hue Entertainment area using HueStream v2 over DTLS 1.2 PSK.
 - Discovers and pairs with Hue Bridges, then lists and selects Entertainment areas.
 - Applies lighting and audio-source preference changes live while synchronisation is running.
+- Keeps the last colour softly breathing during short silent gaps between tracks, then resumes music reaction when audio returns.
 - Saves Bridge credentials and preferences in a private per-user configuration file.
 - Provides an optional system tray and systemd user service.
 
@@ -129,7 +130,7 @@ The [documentation index](docs/README.md) links to the user guides and technical
 | [Security and privacy](docs/security.md) | Credential storage, network scope and audio handling. |
 | [Development](docs/development.md) | Repository layout, build and test workflow. |
 
-Project policies: [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Support](SUPPORT.md) · [Accessibility](ACCESSIBILITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [AI-assisted development](AI_USAGE.md) · [Changelog](CHANGELOG.md).
+Project files: [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Support](SUPPORT.md) · [Accessibility](ACCESSIBILITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Authors](AUTHORS.md) · [AI-assisted development](AI_USAGE.md) · [Changelog](CHANGELOG.md).
 
 ## Releases
 
