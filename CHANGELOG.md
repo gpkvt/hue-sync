@@ -4,6 +4,10 @@ All notable changes to Hue Sync are documented here. This project follows [Seman
 
 ## Unreleased
 
+No unreleased changes.
+
+## [0.1.3] - 2027-01-01
+
 ### Fixed
 
 - **New area…** and **Arrange lamps…** found no lamps because the CLI printed a literal `\t` instead of a tab between fields.
