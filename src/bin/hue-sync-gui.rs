@@ -21,6 +21,11 @@ struct AudioApp {
     source: String,
 }
 
+struct AvailableLamp {
+    name: String,
+    service_id: String,
+}
+
 enum TrayCommand {
     Show,
     Quit,
@@ -145,8 +150,10 @@ fn build_ui(app: &gtk::Application) {
     let area_dropdown = gtk::DropDown::from_strings(&[]);
     area_dropdown.set_hexpand(true);
     let refresh_button = gtk::Button::with_label("Refresh");
+    let new_area_button = gtk::Button::with_label("New area…");
     area_row.append(&area_dropdown);
     area_row.append(&refresh_button);
+    area_row.append(&new_area_button);
     settings_root.append(&area_row);
 
     let area_actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -514,6 +521,92 @@ fn build_ui(app: &gtk::Application) {
                     format!("Loaded {count} Entertainment area(s). Select one to use.")
                 };
                 status_done.set_text(&message);
+            });
+        });
+    }
+
+    {
+        let child = child.clone();
+        let status = status.clone();
+        let settings_window = settings_window.clone();
+        new_area_button.connect_clicked(move |_| {
+            let status_done = status.clone();
+            let child = child.clone();
+            let settings_window = settings_window.clone();
+            run_command(&child, &status, vec!["devices".into()], "Finding Hue lamps that support Entertainment streaming…", move |output| {
+                if !output.status.success() {
+                    status_done.set_text(&format!("Could not list compatible lamps: {}", command_error(&output)));
+                    return;
+                }
+                let devices = parse_available_lamps(&String::from_utf8_lossy(&output.stdout));
+                if devices.is_empty() {
+                    status_done.set_text("No compatible Hue lamps were found. Check that the lights support Entertainment streaming.");
+                    return;
+                }
+                let dialog = gtk::Dialog::builder()
+                    .title("Create Entertainment area")
+                    .transient_for(&settings_window)
+                    .modal(true)
+                    .default_width(420)
+                    .build();
+                dialog.add_button("Cancel", gtk::ResponseType::Cancel);
+                dialog.add_button("Create", gtk::ResponseType::Accept);
+                let body = dialog.content_area();
+                body.set_spacing(8);
+                body.set_margin_top(12);
+                body.set_margin_bottom(12);
+                body.set_margin_start(12);
+                body.set_margin_end(12);
+                let name = gtk::Entry::new();
+                name.set_placeholder_text(Some("Entertainment area name"));
+                body.append(&name);
+                let hint = gtk::Label::new(Some("Choose the compatible lamps to include."));
+                hint.set_halign(gtk::Align::Start);
+                body.append(&hint);
+                let selections: Rc<RefCell<Vec<(String, gtk::CheckButton)>>> = Rc::new(RefCell::new(Vec::new()));
+                for device in devices {
+                    let check = gtk::CheckButton::with_label(&device.name);
+                    check.set_active(true);
+                    body.append(&check);
+                    selections.borrow_mut().push((device.service_id, check));
+                }
+                {
+                    let child = child.clone();
+                    let status_done = status_done.clone();
+                    let selections = selections.clone();
+                    dialog.connect_response(move |dialog, response| {
+                        if response != gtk::ResponseType::Accept {
+                            dialog.close();
+                            return;
+                        }
+                        let area_name = name.text().trim().to_string();
+                        if area_name.is_empty() {
+                            status_done.set_text("Enter a name for the Entertainment area.");
+                            return;
+                        }
+                        let ids: Vec<String> = selections.borrow().iter()
+                            .filter(|(_, check)| check.is_active())
+                            .map(|(id, _)| id.clone())
+                            .collect();
+                        if ids.is_empty() {
+                            status_done.set_text("Select at least one compatible lamp.");
+                            return;
+                        }
+                        dialog.close();
+                        let mut args = vec!["create-area".to_string(), area_name.clone()];
+                        args.extend(ids);
+                        let status_created = status_done.clone();
+                        run_command(&child, &status_done, args, "Creating the Entertainment area on your Hue Bridge…", move |result| {
+                            if result.status.success() {
+                                status_created.set_text(&format!("Created and selected Entertainment area: {area_name}. Refresh the list to see it."));
+                            } else {
+                                status_created.set_text(&format!("Could not create Entertainment area: {}", command_error(&result)));
+                            }
+                        });
+                    });
+                }
+                dialog.present();
+                status_done.set_text("Choose a name and compatible lamps for the new Entertainment area.");
             });
         });
     }
@@ -945,6 +1038,14 @@ fn update_audio_source(source: &str) -> anyhow::Result<()> {
     config.settings.audio_source = source.to_string();
     config.settings.validate()?;
     config.save()
+}
+
+fn parse_available_lamps(output: &str) -> Vec<AvailableLamp> {
+    output.lines().filter_map(|line| {
+        let (service_id, name) = line.split_once('\\t')?;
+        if service_id.trim().is_empty() { return None; }
+        Some(AvailableLamp { service_id: service_id.trim().to_string(), name: name.trim().to_string() })
+    }).collect()
 }
 
 fn parse_lamps(output: &str) -> Vec<LampPosition> {
