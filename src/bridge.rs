@@ -66,6 +66,12 @@ pub struct HueResourceIdentifier {
 }
 
 #[derive(Debug, Clone)]
+pub struct HueAvailableLamp {
+    pub service_id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct HueEntertainmentLamp {
     pub channel_id: u8,
     pub name: String,
@@ -161,6 +167,64 @@ impl HueBridgeClient {
         bail!("pairing timed out after 30 seconds");
     }
 
+
+    /// List individual devices that expose an Entertainment renderer service.
+    pub fn available_entertainment_lamps(&self, app_key: &str) -> Result<Vec<HueAvailableLamp>> {
+        let entertainment = self.get_resource_collection(app_key, "entertainment")?;
+        let devices = self.get_resource_collection(app_key, "device")?;
+        let device_names: std::collections::HashMap<String, String> = devices.iter().filter_map(|device| {
+            let id = device.get("id")?.as_str()?;
+            let name = device.pointer("/metadata/name").and_then(Value::as_str).unwrap_or("Hue lamp");
+            Some((id.to_string(), name.to_string()))
+        }).collect();
+        let mut lamps = Vec::new();
+        for service in entertainment {
+            if service.get("renderer").and_then(Value::as_bool) != Some(true) {
+                continue;
+            }
+            let Some(service_id) = service.get("id").and_then(Value::as_str) else { continue };
+            let Some(device_id) = service.pointer("/owner/rid").and_then(Value::as_str) else { continue };
+            let name = device_names.get(device_id).cloned().unwrap_or_else(|| "Hue lamp".to_string());
+            lamps.push(HueAvailableLamp { service_id: service_id.to_string(), name });
+        }
+        lamps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        Ok(lamps)
+    }
+
+    /// Create a new Bridge-side Entertainment area from selected renderer services.
+    pub fn create_entertainment_area(&self, app_key: &str, name: &str, service_ids: &[String]) -> Result<String> {
+        anyhow::ensure!(!name.trim().is_empty(), "Entertainment area name cannot be empty");
+        anyhow::ensure!(!service_ids.is_empty(), "select at least one compatible Hue lamp");
+        let service_locations: Vec<Value> = service_ids.iter().enumerate().map(|(index, id)| {
+            let x = if service_ids.len() <= 1 { 0.0 } else {
+                -1.0 + 2.0 * index as f32 / (service_ids.len() - 1) as f32
+            };
+            serde_json::json!({
+                "service": { "rid": id, "rtype": "entertainment" },
+                "positions": [{ "x": x, "y": 0.0, "z": 0.0 }],
+                "equalization_factor": 1.0
+            })
+        }).collect();
+        let endpoint = format!("https://{}/clip/v2/resource/entertainment_configuration", self.address);
+        let response = self.http.post(endpoint)
+            .header("hue-application-key", app_key)
+            .json(&serde_json::json!({
+                "metadata": { "name": name.trim() },
+                "configuration_type": "music",
+                "locations": { "service_locations": service_locations }
+            }))
+            .send()
+            .context("could not create Hue Entertainment area")?
+            .error_for_status()
+            .context("Hue Bridge rejected the new Entertainment area")?;
+        let payload: Value = response.json().context("Hue Bridge returned invalid area-creation data")?;
+        if let Some(error) = payload.pointer("/errors/0") {
+            bail!("Hue Bridge reported an area-creation error: {error}");
+        }
+        payload.pointer("/data/0/id").and_then(Value::as_str)
+            .map(str::to_string)
+            .context("Hue Bridge created no Entertainment area")
+    }
 
     /// Resolve Entertainment channel members to their owning Hue devices.
     /// Channel member service IDs are Entertainment resources, not light IDs;
