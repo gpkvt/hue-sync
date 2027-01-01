@@ -1091,7 +1091,7 @@ fn update_audio_source(source: &str) -> anyhow::Result<()> {
 
 fn parse_available_lamps(output: &str) -> Vec<AvailableLamp> {
     output.lines().filter_map(|line| {
-        let (service_id, name) = line.split_once('\\t')?;
+        let (service_id, name) = line.split_once('\t')?;
         if service_id.trim().is_empty() { return None; }
         Some(AvailableLamp { service_id: service_id.trim().to_string(), name: name.trim().to_string() })
     }).collect()
@@ -1099,7 +1099,7 @@ fn parse_available_lamps(output: &str) -> Vec<AvailableLamp> {
 
 fn parse_lamps(output: &str) -> Vec<LampPosition> {
     output.lines().filter_map(|line| {
-        let mut fields = line.split('\\t');
+        let mut fields = line.split('\t');
         let channel_id = fields.next()?.parse::<u8>().ok()?;
         let name = fields.next()?.to_string();
         let x = fields.next()?.parse::<f32>().ok()?.clamp(0.0, 1.0);
