@@ -726,7 +726,7 @@ fn build_ui(app: &gtk::Application) {
                         let _ = cr.paint();
                         cr.set_source_rgb(0.30, 0.32, 0.35);
                         cr.set_line_width(1.0);
-                        let _ = cr.rectangle(8.0, 8.0, (width - 16).max(1) as f64, (height - 16).max(1) as f64);
+                        cr.rectangle(8.0, 8.0, (width - 16).max(1) as f64, (height - 16).max(1) as f64);
                         let _ = cr.stroke();
                         for lamp in &lamps {
                             let x = 20.0 + lamp.x as f64 * (width - 40).max(1) as f64;
