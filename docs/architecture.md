@@ -19,11 +19,11 @@ The capture format is 48 kHz stereo floating-point PCM. Capture requests a 5 ms 
 
 `analysis.rs` computes audio features from frames using FFT and level/transient analysis. Features include overall level, bass, midrange, treble and beat/transient strength.
 
-`color.rs` maps those features to RGB output. Intensity affects saturation and brightness scales output. The sync loop smooths changes using reaction speed. Distribution and colour-range settings rotate hue across Entertainment channels; shared-colour mode intentionally does not apply channel separation.
+`color.rs` maps those features to RGB output. Intensity affects saturation and brightness scales output. The sync loop smooths changes using reaction speed. Distribution and colour-range settings rotate hue across Entertainment channels; shared-colour mode intentionally does not apply channel separation. When a saved spatial layout exists, each channel's horizontal and vertical position determines its hue offset, so lights at different positions react with distinct colours.
 
 ## Bridge control and transport
 
-`bridge.rs` discovers local Bridges using mDNS, Philips' discovery endpoint as a fallback, and legacy SSDP. Pairing requests a Bridge application key and Entertainment client key after the physical link button is pressed. The Bridge API lists Entertainment areas and activates or deactivates the selected area.
+`bridge.rs` discovers local Bridges using mDNS, Philips' discovery endpoint as a fallback, and legacy SSDP. Pairing requests a Bridge application key and Entertainment client key after the physical link button is pressed. The Bridge API lists Entertainment areas and activates or deactivates the selected area. For layout editing, the application resolves each channel member's Entertainment resource to its owning Hue device before reading the device name; channel-member resource IDs are not treated as light IDs. The GTK editor displays the actual Entertainment channels on a two-dimensional canvas and allows them to be dragged into place. Their normalized positions are stored locally per Entertainment-area ID in `area_layouts`; the Hue Bridge's Entertainment configuration is not modified.
 
 `stream.rs` encodes HueStream v2 packets with the selected Entertainment-area identifier and per-channel RGB values.
 
