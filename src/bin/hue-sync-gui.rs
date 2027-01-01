@@ -240,6 +240,16 @@ fn build_ui(app: &gtk::Application) {
     close_to_tray_check.set_active(saved_settings.close_to_tray);
     root.append(&close_to_tray_check);
 
+    let start_hidden_check = gtk::CheckButton::with_label("Start hidden in the system tray");
+    start_hidden_check.set_active(saved_settings.start_hidden);
+    start_hidden_check.set_tooltip_text(Some("When Hue Sync is launched, keep its window hidden. Open it from the tray icon."));
+    root.append(&start_hidden_check);
+
+    let start_with_sync_check = gtk::CheckButton::with_label("Start with sync active");
+    start_with_sync_check.set_active(saved_settings.start_with_sync);
+    start_with_sync_check.set_tooltip_text(Some("Automatically start audio-to-light synchronisation when Hue Sync opens."));
+    root.append(&start_with_sync_check);
+
     let service_enabled = Rc::new(Cell::new(systemd_service_enabled()));
     let service_active = Rc::new(Cell::new(systemd_service_active()));
     let service_toggle_guard = Rc::new(Cell::new(false));
@@ -302,6 +312,26 @@ fn build_ui(app: &gtk::Application) {
             close_to_tray.set(enabled);
             if let Err(error) = update_setting(|settings| settings.close_to_tray = enabled) {
                 status.set_text(&format!("Could not save close-to-tray preference: {error}"));
+            }
+        });
+    }
+
+    {
+        let status = status.clone();
+        start_hidden_check.connect_toggled(move |check| {
+            let enabled = check.is_active();
+            if let Err(error) = update_setting(|settings| settings.start_hidden = enabled) {
+                status.set_text(&format!("Could not save start-hidden preference: {error}"));
+            }
+        });
+    }
+
+    {
+        let status = status.clone();
+        start_with_sync_check.connect_toggled(move |check| {
+            let enabled = check.is_active();
+            if let Err(error) = update_setting(|settings| settings.start_with_sync = enabled) {
+                status.set_text(&format!("Could not save start-with-sync preference: {error}"));
             }
         });
     }
@@ -895,12 +925,18 @@ fn build_ui(app: &gtk::Application) {
         Err(error) => {
             close_to_tray_check.set_active(false);
             close_to_tray_check.set_sensitive(false);
+            start_hidden_check.set_active(false);
+            start_hidden_check.set_sensitive(false);
             close_to_tray.set(false);
-            let _ = update_setting(|settings| settings.close_to_tray = false);
+            let _ = update_setting(|settings| {
+                settings.close_to_tray = false;
+                settings.start_hidden = false;
+            });
             status.set_text(&format!("System tray is unavailable; close-to-tray is disabled: {error}"));
             None
         }
     };
+    let tray_available = tray_handle.is_some();
     {
         let app = app.clone();
         let window = window.clone();
@@ -954,7 +990,19 @@ fn build_ui(app: &gtk::Application) {
         settings_button.connect_clicked(move |_| settings_window.present());
     }
     window.set_child(Some(&root));
-    window.present();
+    if saved_settings.start_hidden && tray_available {
+        window.set_visible(false);
+        status.set_text("Hue Sync started hidden in the system tray.");
+    } else {
+        window.present();
+    }
+    if saved_settings.start_with_sync {
+        if service_enabled.get() && service_active.get() {
+            status.set_text("Hue Sync service is already running.");
+        } else {
+            start_button.emit_clicked();
+        }
+    }
 }
 
 fn run_command<F>(
