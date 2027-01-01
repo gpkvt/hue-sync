@@ -218,6 +218,8 @@ fn run_sync() -> Result<()> {
     let mut last_settings_check = Instant::now();
     let mut last_audio_route_check = Instant::now();
     let mut previous_color: Option<Rgb> = None;
+    let mut last_audio_color: Option<Rgb> = None;
+    let mut silence_started = Some(Instant::now());
     println!("Synchronising audio with Hue area: {}", area.name);
     println!("Press Ctrl+C to stop.");
 
@@ -244,8 +246,22 @@ fn run_sync() -> Result<()> {
         }
         let samples = capture.read_mono_frame(FRAME_SIZE)?;
         let features = analyser.process(&samples)?;
-        let target = music_color(features, settings.intensity, settings.brightness);
-        let blend = 0.02 + settings.speed * 0.98;
+        // Treat very low RMS as a track gap, not as a request to switch the
+        // Entertainment lights off. Keep the last music colour and breathe it.
+        let audio_active = features.level > 0.008;
+        let target = if audio_active {
+            let color = music_color(features, settings.intensity, settings.brightness);
+            last_audio_color = Some(color);
+            silence_started = None;
+            color
+        } else {
+            let started = *silence_started.get_or_insert_with(Instant::now);
+            let base = last_audio_color.unwrap_or(Rgb { red: 80, green: 56, blue: 32 });
+            scale_color(base, silence_brightness(started.elapsed()))
+        };
+        // Keep the silence transition soft regardless of the user-selected
+        // music reaction speed. Normal playback continues to honour that speed.
+        let blend = if audio_active { 0.02 + settings.speed * 0.98 } else { 0.08 };
         let color = previous_color.map_or(target, |previous| Rgb {
             red: (previous.red as f32 + (target.red as f32 - previous.red as f32) * blend).round() as u8,
             green: (previous.green as f32 + (target.green as f32 - previous.green as f32) * blend).round() as u8,
@@ -267,6 +283,54 @@ fn run_sync() -> Result<()> {
     Ok(())
 }
 
+
+/// Brightness envelope used while the audio stream is silent. Fade from
+/// the last music level, then repeatedly breathe between 20% and 50%.
+fn silence_brightness(elapsed: Duration) -> f32 {
+    const FADE_OUT: Duration = Duration::from_millis(800);
+    const BREATH_PERIOD_SECONDS: f32 = 3.6;
+    if elapsed < FADE_OUT {
+        return 1.0 - 0.5 * (elapsed.as_secs_f32() / FADE_OUT.as_secs_f32());
+    }
+    let phase = (elapsed - FADE_OUT).as_secs_f32()
+        * std::f32::consts::TAU / BREATH_PERIOD_SECONDS;
+    0.35 + 0.15 * phase.cos()
+}
+
+fn scale_color(color: Rgb, factor: f32) -> Rgb {
+    let factor = factor.clamp(0.0, 1.0);
+    Rgb {
+        red: (color.red as f32 * factor).round() as u8,
+        green: (color.green as f32 * factor).round() as u8,
+        blue: (color.blue as f32 * factor).round() as u8,
+    }
+}
+
+#[cfg(test)]
+mod silence_tests {
+    use super::*;
+
+    #[test]
+    fn silence_fades_down_before_breathing() {
+        assert!((silence_brightness(Duration::ZERO) - 1.0).abs() < f32::EPSILON);
+        assert!((silence_brightness(Duration::from_millis(800)) - 0.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn silence_breathes_between_twenty_and_fifty_percent() {
+        let low = silence_brightness(Duration::from_millis(2_600));
+        let high = silence_brightness(Duration::from_millis(4_400));
+        assert!((low - 0.2).abs() < 0.001);
+        assert!((high - 0.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn scaling_never_changes_the_retained_colour() {
+        let color = Rgb { red: 200, green: 100, blue: 50 };
+        let dimmed = scale_color(color, 0.25);
+        assert_eq!(dimmed, Rgb { red: 50, green: 25, blue: 13 });
+    }
+}
 
 fn rotate_hue(color: Rgb, degrees: f32) -> Rgb {
     if degrees == 0.0 || color == Rgb::default() {
