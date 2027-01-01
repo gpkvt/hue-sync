@@ -121,8 +121,8 @@ fn create_area(arguments: Vec<String>) -> Result<()> {
     anyhow::ensure!(arguments.len() >= 2, "usage: hue-sync create-area <name> <service-id>...");
     let name = &arguments[0];
     let service_ids = &arguments[1..];
-    let config = AppConfig::load()?;
-    let credentials = config.hue.context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
+    let mut config = AppConfig::load()?;
+    let credentials = config.hue.clone().context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
     let bridge = HueBridgeClient::new(credentials.bridge)?;
     let id = bridge.create_entertainment_area(&credentials.app_key, name, service_ids)?;
     config.entertainment_area = Some(id.clone());
