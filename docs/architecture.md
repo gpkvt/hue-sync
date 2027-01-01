@@ -13,7 +13,7 @@ The shared library is divided into focused modules under `src/`.
 
 `audio.rs` captures PCM through the PulseAudio-compatible interface exposed by PipeWire. The default source is the monitor of the default output; no microphone input is requested.
 
-The capture format is 48 kHz stereo floating-point PCM. Frames are converted to mono before analysis. For application capture, the routing layer uses `pactl` to create a private null sink, moves matching sink inputs to it, and creates a loopback to the default output. It records original sink assignments and attempts to restore them when the routing object is dropped.
+The capture format is 48 kHz stereo floating-point PCM. Capture requests a 5 ms PulseAudio-compatible latency, uses a 4 KiB read buffer, and converts 512-sample frames to mono before analysis. Each frame spans about 10.7 ms, down from 42.7 ms with the former 2,048-sample window. The analyser uses faster feature tracking, and the colour interpolation is deliberately weighted toward the newest frame so it does not add a long visual tail. Application capture also requests a 5 ms loopback target latency. For application capture, the routing layer uses `pactl` to create a private null sink, moves matching sink inputs to it, and creates a loopback to the default output. It records original sink assignments and attempts to restore them when the routing object is dropped.
 
 ## Analysis and colour mapping
 
