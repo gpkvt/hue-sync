@@ -12,7 +12,9 @@ permissions:
 jobs:
   release:
     name: Build and publish Linux release
-    runs-on: ubuntu-latest
+    # Binaries need at least the glibc of the build system, so build on the
+    # oldest supported Ubuntu release instead of ubuntu-latest.
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out tagged source
         uses: actions/checkout@v4
