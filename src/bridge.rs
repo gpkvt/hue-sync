@@ -129,51 +129,6 @@ impl HueBridgeClient {
     }
 
 
-    /// Resolve Entertainment channels to individual Hue lights for room layout editing.
-    pub fn entertainment_lamps(&self, app_key: &str, area_id: &str) -> Result<Vec<HueEntertainmentLamp>> {
-        let area_url = format!("https://{}/clip/v2/resource/entertainment_configuration/{}", self.address, area_id);
-        let area: Value = self.http.get(area_url)
-            .header("hue-application-key", app_key)
-            .send().context("could not query the selected Entertainment area")?
-            .error_for_status().context("Hue Bridge rejected the Entertainment-area request")?
-            .json().context("Hue Bridge returned invalid Entertainment-area data")?;
-        let channels = area.get("data").and_then(Value::as_array)
-            .and_then(|items| items.first()).and_then(|item| item.get("channels"))
-            .and_then(Value::as_array).context("Entertainment area has no channel data")?;
-
-        let lights_url = format!("https://{}/clip/v2/resource/light", self.address);
-        let lights: Value = self.http.get(lights_url)
-            .header("hue-application-key", app_key)
-            .send().context("could not query Hue lights")?
-            .error_for_status().context("Hue Bridge rejected the light-list request")?
-            .json().context("Hue Bridge returned invalid light data")?;
-        let mut names = std::collections::HashMap::new();
-        if let Some(items) = lights.get("data").and_then(Value::as_array) {
-            for item in items {
-                if let (Some(id), Some(name)) = (
-                    item.get("id").and_then(Value::as_str),
-                    item.get("metadata").and_then(|v| v.get("name")).and_then(Value::as_str),
-                ) {
-                    names.insert(id.to_string(), name.to_string());
-                }
-            }
-        }
-
-        let mut result = Vec::new();
-        for channel in channels {
-            let Some(channel_id) = channel.get("channel_id").and_then(Value::as_u64).and_then(|id| u8::try_from(id).ok()) else { continue; };
-            let Some(members) = channel.get("members").and_then(Value::as_array) else { continue; };
-            for member in members {
-                let Some(light_id) = member.get("service").and_then(|v| v.get("rid")).and_then(Value::as_str) else { continue; };
-                let name = names.get(light_id).cloned().unwrap_or_else(|| format!("Lamp {channel_id}"));
-                result.push(HueEntertainmentLamp { light_id: light_id.to_string(), channel_id, name });
-            }
-        }
-        result.sort_by(|a, b| a.channel_id.cmp(&b.channel_id).then_with(|| a.name.cmp(&b.name)));
-        result.dedup_by(|a, b| a.light_id == b.light_id);
-        Ok(result)
-    }
-
     /// Activate or deactivate a Hue Entertainment area for streaming.
     pub fn set_entertainment_stream(&self, app_key: &str, area_id: &str, active: bool) -> Result<()> {
         let endpoint = format!(
