@@ -38,6 +38,39 @@ pub struct HueEntertainmentArea {
 #[derive(Debug, Clone, Deserialize)]
 pub struct HueChannel {
     pub channel_id: u8,
+    #[serde(default)]
+    pub position: HuePosition,
+    #[serde(default)]
+    pub members: Vec<HueChannelMember>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct HuePosition {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct HueChannelMember {
+    pub service: HueResourceIdentifier,
+    #[serde(default)]
+    pub index: Option<u8>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct HueResourceIdentifier {
+    pub rid: String,
+    #[serde(rename = "rtype")]
+    pub resource_type: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct HueEntertainmentLamp {
+    pub channel_id: u8,
+    pub name: String,
+    pub x: f32,
+    pub y: f32,
 }
 
 #[derive(Deserialize)]
@@ -128,6 +161,59 @@ impl HueBridgeClient {
         bail!("pairing timed out after 30 seconds");
     }
 
+
+    /// Resolve Entertainment channel members to their owning Hue devices.
+    /// Channel member service IDs are Entertainment resources, not light IDs;
+    /// resolve their owner device before reading the device name.
+    pub fn entertainment_lamps(&self, app_key: &str, area: &HueEntertainmentArea) -> Result<Vec<HueEntertainmentLamp>> {
+        let entertainment = self.get_resource_collection(app_key, "entertainment")?;
+        let devices = self.get_resource_collection(app_key, "device")?;
+        let mut service_to_device = std::collections::HashMap::new();
+        for resource in &entertainment {
+            let Some(id) = resource.get("id").and_then(Value::as_str) else { continue };
+            let owner = resource.pointer("/owner/rid").and_then(Value::as_str);
+            if let Some(owner) = owner {
+                service_to_device.insert(id.to_string(), owner.to_string());
+            }
+        }
+        let mut device_names = std::collections::HashMap::new();
+        for device in &devices {
+            let Some(id) = device.get("id").and_then(Value::as_str) else { continue };
+            let name = device.pointer("/metadata/name").and_then(Value::as_str)
+                .or_else(|| device.get("product_data").and_then(|v| v.get("model_id")).and_then(Value::as_str))
+                .unwrap_or("Hue lamp");
+            device_names.insert(id.to_string(), name.to_string());
+        }
+        let mut lamps = Vec::new();
+        for channel in &area.channels {
+            let name = channel.members.iter().find_map(|member| {
+                let device_id = service_to_device.get(&member.service.rid)?;
+                device_names.get(device_id).cloned()
+            }).unwrap_or_else(|| format!("Lamp {}", channel.channel_id));
+            lamps.push(HueEntertainmentLamp {
+                channel_id: channel.channel_id,
+                name,
+                x: ((channel.position.x + 1.0) / 2.0).clamp(0.0, 1.0),
+                y: ((channel.position.y + 1.0) / 2.0).clamp(0.0, 1.0),
+            });
+        }
+        Ok(lamps)
+    }
+
+    fn get_resource_collection(&self, app_key: &str, resource: &str) -> Result<Vec<Value>> {
+        let endpoint = format!("https://{}/clip/v2/resource/{}", self.address, resource);
+        let response = self.http.get(endpoint)
+            .header("hue-application-key", app_key)
+            .send()
+            .with_context(|| format!("could not query Hue {resource} resources"))?
+            .error_for_status()
+            .with_context(|| format!("Hue Bridge rejected the {resource} resource request"))?;
+        let payload: Value = response.json().context("Hue Bridge returned invalid resource data")?;
+        if let Some(error) = payload.pointer("/errors/0") {
+            bail!("Hue Bridge reported an API error: {error}");
+        }
+        Ok(payload.get("data").and_then(Value::as_array).cloned().unwrap_or_default())
+    }
 
     /// Activate or deactivate a Hue Entertainment area for streaming.
     pub fn set_entertainment_stream(&self, app_key: &str, area_id: &str, active: bool) -> Result<()> {
