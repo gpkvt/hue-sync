@@ -12,6 +12,7 @@ A native Linux application that synchronises Philips Hue Entertainment lights wi
 - Analyses bass, midrange, treble, overall level and transients using FFT and level processing, with a low-latency 512-sample window (about 10.7 ms at 48 kHz).
 - Streams music-reactive RGB colours to a Hue Entertainment area using HueStream v2 over DTLS 1.2 PSK.
 - Discovers and pairs with Hue Bridges, then lists and selects Entertainment areas.
+- Provides a draggable room-layout editor for the selected Entertainment area; lamp positions are saved locally and influence the spatial colour distribution.
 - Uses low-latency audio capture and fast colour updates to reduce the delay between sound and light.\n- Applies lighting and audio-source preference changes live while synchronisation is running.
 - Keeps the last colour softly breathing during short silent gaps between tracks, then resumes music reaction when audio returns.
 - Saves Bridge credentials and preferences in a private per-user configuration file.
@@ -109,6 +110,7 @@ The CLI uses the same saved Bridge and synchronisation configuration:
 hue-sync discover
 hue-sync pair <bridge-ip>
 hue-sync areas
+hue-sync lamps <area-id>
 hue-sync select-area <area-id>
 hue-sync audio-test
 hue-sync audio-apps
