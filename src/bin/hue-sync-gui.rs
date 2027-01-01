@@ -125,6 +125,14 @@ fn build_ui(app: &gtk::Application) {
     bridge_heading.set_halign(gtk::Align::Start);
     settings_root.append(&bridge_heading);
 
+    let settings_notice = gtk::Label::new(Some(
+        "Stop synchronisation before changing Bridge or Entertainment area settings (discovery, pairing, creating or selecting areas, or arranging lamps). Audio and lighting controls in the main window remain available while syncing."
+    ));
+    settings_notice.set_halign(gtk::Align::Start);
+    settings_notice.set_wrap(true);
+    settings_notice.add_css_class("dim-label");
+    settings_root.append(&settings_notice);
+
     let bridge_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let bridge_address = gtk::Entry::new();
     if let Some(credentials) = saved_config.hue.as_ref() {
