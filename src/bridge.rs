@@ -187,7 +187,7 @@ impl HueBridgeClient {
             let name = device_names.get(device_id).cloned().unwrap_or_else(|| "Hue lamp".to_string());
             lamps.push(HueAvailableLamp { service_id: service_id.to_string(), name });
         }
-        lamps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        lamps.sort_by_key(|lamp| lamp.name.to_lowercase());
         Ok(lamps)
     }
 
