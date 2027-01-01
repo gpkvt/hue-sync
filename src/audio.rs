@@ -88,7 +88,7 @@ impl ApplicationRouting {
         };
         let loopback_module_id = match pactl(&[
             "load-module", "module-loopback", "source=hue_sync_capture.monitor",
-            &format!("sink={default_sink}"), "latency_msec=20",
+            &format!("sink={default_sink}"), "latency_msec=5",
         ]) {
             Ok(id) => id.trim().to_string(),
             Err(error) => {
@@ -165,11 +165,11 @@ impl SystemAudioCapture {
         };
         let device = routing.as_ref().map(|_| "hue_sync_capture.monitor").unwrap_or("@DEFAULT_MONITOR@");
         let mut child = Command::new("parec")
-            .args(["--device", device, "--format=float32le", "--rate=48000", "--channels=2", "--raw"])
+            .args(["--device", device, "--format=float32le", "--rate=48000", "--channels=2", "--latency-msec=5", "--raw"])
             .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null())
             .spawn().context("could not start parec; install pulseaudio-utils and check PipeWire is running")?;
         let stdout = child.stdout.take().context("parec stdout was not piped")?;
-        Ok(Self { child, output: BufReader::with_capacity(64 * 1024, stdout), routing })
+        Ok(Self { child, output: BufReader::with_capacity(4 * 1024, stdout), routing })
     }
 
     pub fn refresh_application_routing(&mut self) -> Result<()> {
