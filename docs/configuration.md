@@ -48,3 +48,14 @@ Application capture depends on `pactl` and the PulseAudio compatibility service.
 The sync process reloads configuration approximately every 150 ms. It applies valid lighting preferences while running. When the audio source changes, it recreates the capture pipeline. Application stream routing is refreshed approximately every 500 ms.
 
 Invalid or unreadable settings are not applied by the running sync process. The GUI reports errors when it cannot save a change.
+
+
+## GUI startup preferences
+
+| Setting | Default | Behaviour |
+| --- | --- | --- |
+| `close_to_tray` | `false` | Hide the GUI instead of exiting when its main window is closed. |
+| `start_hidden` | `false` | Hide the main window when the GUI launches; requires a working system tray. |
+| `start_with_sync` | `false` | Start audio-to-light synchronisation whenever the GUI launches, unless the systemd service is already active. |
+
+These settings are stored in the normal user configuration file and can also be changed from the main window. Starting the GUI automatically at login is controlled by the desktop session; enabling the systemd user service starts the sync engine at login independently of the GUI.
