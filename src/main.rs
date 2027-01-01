@@ -173,7 +173,7 @@ impl Drop for EntertainmentGuard {
 }
 
 fn run_sync() -> Result<()> {
-    const FRAME_SIZE: usize = 2048;
+    const FRAME_SIZE: usize = 512;
 
     let config = AppConfig::load()?;
     let credentials = config.hue.as_ref()
