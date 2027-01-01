@@ -35,6 +35,8 @@ The CLI loads configuration and validates the selected Bridge and area. It creat
 
 During playback, the process checks configuration every 150 ms, refreshes application routing every 500 ms, analyses frames and sends channel colours. Ctrl+C requests an orderly exit.
 
+When the analysed RMS level falls below the silence threshold, the sync loop does not send black. It retains the last music-derived colour, fades it down over 800 ms, then breathes between 20% and 50% brightness on a 3.6-second cycle. A fixed smoothing factor keeps these transitions gentle independently of the configured music reaction speed. Once audio returns, normal music-reactive colour updates resume.
+
 The GUI stores preferences immediately. Foreground sync is managed as a child process; the optional systemd user service runs the same CLI independently. The GUI prevents enabling service mode while its foreground sync child is running.
 
 ## Tests
