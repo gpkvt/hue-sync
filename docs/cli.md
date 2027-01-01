@@ -28,3 +28,12 @@ hue-sync sync
 ~~~
 
 The CLI currently uses saved configuration for sync settings; it does not accept per-run lighting overrides. Change preferences in the GUI or edit the TOML file while syncing is stopped.
+
+
+## Entertainment areas and lamp layout
+
+- `hue-sync devices` lists compatible Entertainment renderer services and their display names.
+- `hue-sync create-area "Area name" <service-id>...` creates a Bridge-side Entertainment area from the selected compatible services and selects it.
+- `hue-sync lamps <area-id>` lists the channels, resolved lamp names and initial positions for an area.
+
+The GTK interface provides these operations through **New area…** and **Arrange lamps…**. Lamp positions edited in Hue Sync are stored locally per area and drive spatial colour distribution; they do not rewrite the Bridge's room geometry.
