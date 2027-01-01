@@ -180,10 +180,7 @@ fn build_ui(app: &gtk::Application) {
     intensity_row.append(&intensity_label);
     let intensity_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
     intensity_scale.set_value(saved_settings.intensity as f64 * 100.0);
-    intensity_scale.set_draw_value(true);
-    intensity_scale.set_value_pos(gtk::PositionType::Right);
-    intensity_scale.set_hexpand(true);
-    intensity_scale.set_digits(0);
+    configure_slider(&intensity_scale);
     intensity_scale.set_tooltip_text(Some("Adjust how strongly music changes the light colours."));
     intensity_row.append(&intensity_scale);
     root.append(&intensity_row);
@@ -195,8 +192,7 @@ fn build_ui(app: &gtk::Application) {
     brightness_row.append(&brightness_label);
     let brightness_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
     brightness_scale.set_value(saved_settings.brightness as f64 * 100.0);
-    brightness_scale.set_draw_value(true);
-    brightness_scale.set_hexpand(true);
+    configure_slider(&brightness_scale);
     brightness_scale.set_tooltip_text(Some("Maximum brightness of the synced lights."));
     brightness_row.append(&brightness_scale);
     root.append(&brightness_row);
@@ -208,9 +204,7 @@ fn build_ui(app: &gtk::Application) {
     range_row.append(&range_label);
     let range_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 360.0, 5.0);
     range_scale.set_value(saved_settings.color_range as f64);
-    range_scale.set_draw_value(true);
-    range_scale.set_digits(0);
-    range_scale.set_hexpand(true);
+    configure_slider(&range_scale);
     range_scale.set_tooltip_text(Some("How far apart the colours can be across the bulbs."));
     range_row.append(&range_scale);
     root.append(&range_row);
@@ -274,8 +268,7 @@ fn build_ui(app: &gtk::Application) {
     speed_row.append(&speed_label);
     let speed_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
     speed_scale.set_value(saved_settings.speed as f64 * 100.0);
-    speed_scale.set_draw_value(true);
-    speed_scale.set_hexpand(true);
+    configure_slider(&speed_scale);
     speed_scale.set_tooltip_text(Some("Slow gives smoother, gradual changes; fast reacts immediately to the audio."));
     speed_row.append(&speed_scale);
     root.append(&speed_row);
@@ -297,8 +290,7 @@ fn build_ui(app: &gtk::Application) {
 
     let status = gtk::Label::new(Some("Discover your Hue Bridge to get started."));
     status.set_halign(gtk::Align::Start);
-    status.set_wrap(true);
-    status.add_css_class("dim-label");
+    status.set_wrap(true);    status.add_css_class("dim-label");
     root.append(&status);
 
     let child: Rc<RefCell<Option<Child>>> = Rc::new(RefCell::new(None));
@@ -597,8 +589,7 @@ fn build_ui(app: &gtk::Application) {
                 body.set_margin_start(12);
                 body.set_margin_end(12);
                 let name = gtk::Entry::new();
-                name.set_placeholder_text(Some("Entertainment area name"));
-                body.append(&name);
+                name.set_placeholder_text(Some("Entertainment area name"));                body.append(&name);
                 let hint = gtk::Label::new(Some("Choose the compatible lamps to include."));
                 hint.set_halign(gtk::Align::Start);
                 body.append(&hint);
@@ -897,8 +888,7 @@ fn build_ui(app: &gtk::Application) {
                 return;
             }
             if let Some(process) = child.borrow().as_ref() {
-                // The sync command handles SIGINT and deactivates the Entertainment area.
-                // SAFETY: process.id() is the PID of the live child process managed above.
+                // The sync command handles SIGINT and deactivates the Entertainment area.                // SAFETY: process.id() is the PID of the live child process managed above.
                 let result = unsafe { libc::kill(process.id() as i32, libc::SIGINT) };
                 if result == 0 {
                     status.set_text("Stopping synchronisation…");
@@ -1089,6 +1079,15 @@ where
     true
 }
 
+
+fn configure_slider(scale: &gtk::Scale) {
+    // Keep every lighting slider aligned and visually consistent.
+    scale.set_draw_value(true);
+    scale.set_value_pos(gtk::PositionType::Right);
+    scale.set_digits(0);
+    scale.set_hexpand(true);
+    scale.set_size_request(260, -1);
+}
 
 fn update_audio_source(source: &str) -> anyhow::Result<()> {
     let mut config = AppConfig::load()?;
