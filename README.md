@@ -62,12 +62,11 @@ make uninstall PREFIX=/usr/local
 ## Pair and start
 
 1. Open Hue Sync and choose **Bridge settings…**.
-2. Pair with your Hue Bridge.
-3. Refresh the Entertainment-area list, then choose **New area…** to create one from compatible lamps, or select an existing area.
-4. Discover your Bridge or enter its local IP address.
-5. Start pairing, then press the Bridge's physical link button when prompted. Pairing retries for up to 30 seconds.
-6. Select an existing area or create one, then use **Arrange lamps…** to place its lamps.
-7. Return to the main window, choose an audio source and select **Start syncing**.
+2. Discover your Bridge or enter its local IP address.
+3. Start pairing, then press the Bridge's physical link button when prompted. Pairing retries for up to 30 seconds.
+4. Refresh the Entertainment-area list. Select an existing area or choose **New area…** to create one from compatible lamps.
+5. Use **Arrange lamps…** to place the lamps in the room layout.
+6. Return to the main window, choose an audio source and select **Start syncing**.
 
 See [Getting started](docs/getting-started.md) for the full setup guide.
 
