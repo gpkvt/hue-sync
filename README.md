@@ -9,10 +9,10 @@ A native Linux application that synchronises Philips Hue Entertainment lights wi
 
 - Captures system output through PipeWire's PulseAudio compatibility server; it does not use a microphone.
 - Captures an individual application's audio stream, keeps it audible through a loopback, and attempts to restore its original routing when syncing stops.
-- Analyses bass, midrange, treble, overall level and transients using FFT and level processing.
+- Analyses bass, midrange, treble, overall level and transients using FFT and level processing, with a low-latency 512-sample window (about 10.7 ms at 48 kHz).
 - Streams music-reactive RGB colours to a Hue Entertainment area using HueStream v2 over DTLS 1.2 PSK.
 - Discovers and pairs with Hue Bridges, then lists and selects Entertainment areas.
-- Applies lighting and audio-source preference changes live while synchronisation is running.
+- Uses low-latency audio capture and fast colour updates to reduce the delay between sound and light.\n- Applies lighting and audio-source preference changes live while synchronisation is running.
 - Keeps the last colour softly breathing during short silent gaps between tracks, then resumes music reaction when audio returns.
 - Saves Bridge credentials and preferences in a private per-user configuration file.
 - Provides an optional system tray and systemd user service.
