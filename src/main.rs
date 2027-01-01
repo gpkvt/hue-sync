@@ -125,6 +125,8 @@ fn create_area(arguments: Vec<String>) -> Result<()> {
     let credentials = config.hue.context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
     let bridge = HueBridgeClient::new(credentials.bridge)?;
     let id = bridge.create_entertainment_area(&credentials.app_key, name, service_ids)?;
+    config.entertainment_area = Some(id.clone());
+    config.save()?;
     println!("{name}\\t{id}");
     Ok(())
 }
