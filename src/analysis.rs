@@ -195,7 +195,7 @@ mod tests {
     #[test]
     fn reset_clears_smoothed_state() {
         let mut analyser = AudioAnalyzer::new(AnalyzerConfig::default()).unwrap();
-        analyser.process(&tone(100.0, 0.8, 2048, 48_000)).unwrap();
+        analyser.process(&tone(100.0, 0.8, 512, 48_000)).unwrap();
         analyser.reset();
         let result = analyser.process(&vec![0.0; 512]).unwrap();
         assert_eq!(result, AudioFeatures::default());
