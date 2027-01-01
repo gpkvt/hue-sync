@@ -18,6 +18,8 @@ pub struct SyncSettings {
     pub speed: f32,
     pub audio_source: String,
     pub close_to_tray: bool,
+    pub start_hidden: bool,
+    pub start_with_sync: bool,
 }
 
 impl Default for SyncSettings {
@@ -30,6 +32,8 @@ impl Default for SyncSettings {
             speed: 0.5,
             audio_source: "system".to_string(),
             close_to_tray: false,
+            start_hidden: false,
+            start_with_sync: false,
         }
     }
 }
@@ -152,9 +156,11 @@ mod tests {
     }
 
     #[test]
-    fn legacy_settings_default_close_to_tray_to_false() {
+    fn legacy_settings_default_startup_options_to_false() {
         let settings: SyncSettings = toml::from_str("").unwrap();
         assert!(!settings.close_to_tray);
+        assert!(!settings.start_hidden);
+        assert!(!settings.start_with_sync);
         assert_eq!(settings.audio_source, "system");
     }
 
