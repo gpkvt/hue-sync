@@ -47,38 +47,6 @@ impl SyncSettings {
 }
 
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Room {
-    pub id: String,
-    pub name: String,
-    pub entertainment_area: String,
-    pub lamps: Vec<LampPosition>,
-}
-
-impl Default for Room {
-    fn default() -> Self {
-        Self { id: String::new(), name: String::new(), entertainment_area: String::new(), lamps: Vec::new() }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct LampPosition {
-    pub light_id: String,
-    pub channel_id: u8,
-    pub name: String,
-    /// Normalised room-canvas coordinates in the inclusive range 0..=1.
-    pub x: f32,
-    pub y: f32,
-}
-
-impl Default for LampPosition {
-    fn default() -> Self {
-        Self { light_id: String::new(), channel_id: 0, name: String::new(), x: 0.5, y: 0.5 }
-    }
-}
-
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
