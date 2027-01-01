@@ -781,7 +781,7 @@ fn build_ui(app: &gtk::Application) {
                 content.set_margin_bottom(12);
                 content.set_margin_start(12);
                 content.set_margin_end(12);
-                let instruction = gtk::Label::new(Some("Drag each lamp to its position in the room. Positions are saved automatically."));
+                let instruction = gtk::Label::new(Some("Drag each lamp to its position in the room, seen from above with the front (screen) at the top. Positions are saved automatically."));
                 instruction.set_wrap(true);
                 instruction.set_halign(gtk::Align::Start);
                 content.append(&instruction);
@@ -790,8 +790,9 @@ fn build_ui(app: &gtk::Application) {
                 canvas.set_content_height(300);
                 canvas.set_hexpand(true);
                 canvas.set_vexpand(true);
+                let lamps_state = Rc::new(RefCell::new(lamps));
                 canvas.set_draw_func({
-                    let lamps = lamps.clone();
+                    let lamps_state = lamps_state.clone();
                     move |_, cr, width, height| {
                         cr.set_source_rgb(0.12, 0.13, 0.15);
                         let _ = cr.paint();
@@ -799,7 +800,7 @@ fn build_ui(app: &gtk::Application) {
                         cr.set_line_width(1.0);
                         cr.rectangle(8.0, 8.0, (width - 16).max(1) as f64, (height - 16).max(1) as f64);
                         let _ = cr.stroke();
-                        for lamp in &lamps {
+                        for lamp in lamps_state.borrow().iter() {
                             let x = 20.0 + lamp.x as f64 * (width - 40).max(1) as f64;
                             let y = 20.0 + lamp.y as f64 * (height - 40).max(1) as f64;
                             cr.set_source_rgb(0.95, 0.72, 0.20);
@@ -815,7 +816,6 @@ fn build_ui(app: &gtk::Application) {
                         }
                     }
                 });
-                let lamps_state = Rc::new(RefCell::new(lamps));
                 let active = Rc::new(Cell::new(None::<usize>));
                 let drag_origin = Rc::new(Cell::new((0.0_f64, 0.0_f64)));
                 let gesture = gtk::GestureDrag::new();
@@ -869,6 +869,7 @@ fn build_ui(app: &gtk::Application) {
                     let lamps_state = lamps_state.clone();
                     let active = active.clone();
                     let canvas = canvas.clone();
+                    let status = status_done.clone();
                     gesture.connect_drag_end(move |_, _, _| {
                         active.set(None);
                         let result = (|| -> anyhow::Result<()> {
@@ -887,7 +888,7 @@ fn build_ui(app: &gtk::Application) {
                             config.save()
                         })();
                         if let Err(error) = result {
-                            eprintln!("Could not save lamp layout: {error:#}");
+                            status.set_text(&format!("Could not save lamp layout: {error:#}"));
                         }
                         canvas.queue_draw();
                     });

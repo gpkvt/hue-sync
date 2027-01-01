@@ -2,10 +2,10 @@ use anyhow::{Context, Result};
 use hue_sync::{
     AnalyzerConfig, AudioAnalyzer,
     audio::SystemAudioCapture,
-    bridge::{HueAvailableLamp, HueBridgeClient, HueEntertainmentLamp, HueScene, discover},
+    bridge::{HueAvailableLamp, HueBridgeClient, HueChannel, HueEntertainmentLamp, HueScene, discover},
     color::{music_color, Rgb},
     stream::ChannelColor,
-    config::{AppConfig, NormalScene},
+    config::{AppConfig, AreaLayout, NormalScene},
     dtls::HueDtlsStreamer,
 };
 use std::net::IpAddr;
@@ -308,7 +308,7 @@ fn run_sync() -> Result<()> {
         .context("the selected Entertainment area no longer exists on the Hue Bridge")?;
     let channels: Vec<u8> = area.channels.iter().map(|channel| channel.channel_id).collect();
     anyhow::ensure!(!channels.is_empty(), "selected Entertainment area has no stream channels");
-    let lamp_layout = config.area_layouts.iter().find(|layout| layout.area_id == area_id).map(|layout| layout.lamps.clone()).unwrap_or_default();
+    let mut positions = channel_positions(&area.channels, &config.area_layouts, area_id);
 
     // Handle Ctrl+C before touching audio routing or the Bridge, so stopping
     // while still connecting also restores both.
@@ -358,6 +358,7 @@ fn run_sync() -> Result<()> {
                         last_audio_route_check = Instant::now();
                     }
                     settings = config.settings;
+                    positions = channel_positions(&area.channels, &config.area_layouts, area_id);
                 }
             }
             last_settings_check = Instant::now();
@@ -393,18 +394,7 @@ fn run_sync() -> Result<()> {
         });
         previous_color = Some(color);
         let colors: Vec<ChannelColor> = channels.iter().enumerate().map(|(index, &channel_id)| {
-            let lamp = lamp_layout.iter().find(|lamp| lamp.channel_id == channel_id);
-            let fraction = match settings.distribution.as_str() {
-                "same" => 0.0,
-                "alternate" => lamp.map(|lamp| if lamp.x < 0.5 { 0.0 } else { 0.5 })
-                    .unwrap_or_else(|| if index % 2 == 0 { 0.0 } else { 0.5 }),
-                "spectrum" => lamp.map(|lamp| {
-                    lamp.x.clamp(0.0, 1.0) * 0.75 + (1.0 - lamp.y.clamp(0.0, 1.0)) * 0.25
-                }).unwrap_or_else(|| {
-                    if channels.len() > 1 { index as f32 / (channels.len() - 1) as f32 } else { 0.0 }
-                }),
-                _ => 0.0,
-            };
+            let fraction = hue_fraction(&settings.distribution, positions.as_deref(), index, channels.len());
             ChannelColor { channel_id, color: rotate_hue(color, settings.color_range * fraction) }
         }).collect();
         streamer.send_colors(&colors)?;
@@ -414,6 +404,36 @@ fn run_sync() -> Result<()> {
     Ok(())
 }
 
+
+/// Room-plan position of each channel, in channel order. Positions arranged in
+/// Hue Sync take precedence over the ones set in the Hue app. Returns nothing
+/// when all lamps share one spot, since that says nothing about the room.
+fn channel_positions(channels: &[HueChannel], layouts: &[AreaLayout], area_id: &str) -> Option<Vec<(f32, f32)>> {
+    let saved = layouts.iter().find(|layout| layout.area_id == area_id);
+    let positions: Vec<(f32, f32)> = channels.iter().map(|channel| {
+        saved.and_then(|layout| layout.lamps.iter().find(|lamp| lamp.channel_id == channel.channel_id))
+            .map_or_else(|| channel.position.on_plan(), |lamp| (lamp.x.clamp(0.0, 1.0), lamp.y.clamp(0.0, 1.0)))
+    }).collect();
+    positions.windows(2).any(|pair| pair[0] != pair[1]).then_some(positions)
+}
+
+/// Share of the colour range by which a channel's hue is shifted. Without
+/// usable positions, lamps are spread in channel order.
+fn hue_fraction(distribution: &str, positions: Option<&[(f32, f32)]>, index: usize, count: usize) -> f32 {
+    let position = positions.and_then(|positions| positions.get(index));
+    match distribution {
+        "alternate" => {
+            let first = position.map_or(index.is_multiple_of(2), |(x, _)| *x < 0.5);
+            if first { 0.0 } else { 0.5 }
+        }
+        "spectrum" => match position {
+            Some((x, y)) => x * 0.75 + (1.0 - y) * 0.25,
+            None if count > 1 => index as f32 / (count - 1) as f32,
+            None => 0.0,
+        },
+        _ => 0.0,
+    }
+}
 
 /// Brightness envelope used while the audio stream is silent. Fade from
 /// the last music level, then repeatedly breathe between 20% and 50%.
@@ -522,5 +542,44 @@ mod output_tests {
     fn scenes_are_tab_separated() {
         let scene = HueScene { id: "abc-123".into(), name: "Relax".into(), group: "Living room".into() };
         assert_eq!(scene_line(&scene).split('\t').collect::<Vec<_>>(), ["abc-123", "Living room", "Relax"]);
+    }
+}
+
+#[cfg(test)]
+mod position_tests {
+    use super::*;
+    use hue_sync::{bridge::HuePosition, config::LampPosition};
+
+    fn channel(channel_id: u8, x: f32, y: f32) -> HueChannel {
+        HueChannel { channel_id, position: HuePosition { x, y, z: 0.0 }, members: Vec::new() }
+    }
+
+    #[test]
+    fn bridge_positions_are_used_until_lamps_are_arranged() {
+        let channels = [channel(0, 1.0, 1.0), channel(1, -1.0, -1.0)];
+        assert_eq!(channel_positions(&channels, &[], "a"), Some(vec![(1.0, 0.0), (0.0, 1.0)]));
+
+        let lamp = LampPosition { channel_id: 1, name: String::new(), x: 0.25, y: 0.5 };
+        let layouts = [AreaLayout { area_id: "a".into(), lamps: vec![lamp] }];
+        assert_eq!(channel_positions(&channels, &layouts, "a"), Some(vec![(1.0, 0.0), (0.25, 0.5)]));
+        assert_eq!(channel_positions(&channels, &layouts, "b"), Some(vec![(1.0, 0.0), (0.0, 1.0)]));
+    }
+
+    #[test]
+    fn lamps_in_one_spot_fall_back_to_channel_order() {
+        let channels = [channel(0, 0.0, 0.0), channel(1, 0.0, 0.0), channel(2, 0.0, 0.0)];
+        let positions = channel_positions(&channels, &[], "a");
+        assert!(positions.is_none());
+        let spread = [0, 1, 2].map(|index| hue_fraction("spectrum", positions.as_deref(), index, 3));
+        assert_eq!(spread, [0.0, 0.5, 1.0]);
+    }
+
+    #[test]
+    fn moving_a_lamp_changes_its_colour_offset() {
+        let before = hue_fraction("spectrum", Some(&[(0.0, 0.5), (1.0, 0.5)]), 0, 2);
+        let after = hue_fraction("spectrum", Some(&[(0.8, 0.5), (1.0, 0.5)]), 0, 2);
+        assert!((after - before - 0.6).abs() < 1e-6);
+        assert_eq!(hue_fraction("alternate", Some(&[(0.2, 0.0), (0.8, 0.0)]), 1, 2), 0.5);
+        assert_eq!(hue_fraction("same", Some(&[(0.2, 0.0), (0.8, 0.0)]), 1, 2), 0.0);
     }
 }

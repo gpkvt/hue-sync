@@ -15,6 +15,9 @@ No unreleased changes.
 
 ### Fixed
 
+- **Arrange lamps…** did not show a lamp moving while it was dragged; the new position only appeared after reopening the editor.
+- Lamp positions from the Hue app were shown upside down. The front of the room (the screen) is now at the top, as in the Hue app. Layouts already saved in Hue Sync keep their positions, so check them once.
+- Syncing ignored the positions set in the Hue app until lamps were arranged in Hue Sync. They are now used by default, and layout changes apply to a running sync.
 - Stopping a sync of an individual application could pause its playback. Every stream, including ones the player opened while syncing, is now moved back to a real output before the temporary sink is removed.
 - Stopping while still connecting to the Bridge now restores audio routing and the Entertainment area.
 
