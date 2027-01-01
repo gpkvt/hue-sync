@@ -27,6 +27,8 @@ fn main() -> Result<()> {
         Some("pair") => pair(args.next()),
         Some("areas") => list_areas(),
         Some("lamps") => list_lamps(args.next()),
+        Some("devices") => list_available_lamps(),
+        Some("create-area") => create_area(args.collect()),
         Some("select-area") => select_area(args.next()),
         Some("--help" | "-h") | None => {
             print_help();
@@ -44,6 +46,8 @@ fn print_help() {
     println!("  hue-sync pair <bridge-ip>     Pair with a Bridge (press its link button first)");
     println!("  hue-sync areas                List configured Entertainment areas");
     println!("  hue-sync lamps <area-id>      List lamps and their Entertainment channel positions");
+    println!("  hue-sync devices              List compatible lamps for a new Entertainment area");
+    println!("  hue-sync create-area <name> <service-id>...  Create an Entertainment area");
     println!("  hue-sync select-area <id>     Select the Entertainment area to use");
     println!("  hue-sync audio-test           Capture system output and show audio levels");
     println!("  hue-sync audio-apps           List currently active audio applications");
@@ -100,6 +104,28 @@ fn list_areas() -> Result<()> {
             area.id
         );
     }
+    Ok(())
+}
+
+fn list_available_lamps() -> Result<()> {
+    let config = AppConfig::load()?;
+    let credentials = config.hue.context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
+    let bridge = HueBridgeClient::new(credentials.bridge)?;
+    for lamp in bridge.available_entertainment_lamps(&credentials.app_key)? {
+        println!("{}\\t{}", lamp.service_id, lamp.name);
+    }
+    Ok(())
+}
+
+fn create_area(arguments: Vec<String>) -> Result<()> {
+    anyhow::ensure!(arguments.len() >= 2, "usage: hue-sync create-area <name> <service-id>...");
+    let name = &arguments[0];
+    let service_ids = &arguments[1..];
+    let config = AppConfig::load()?;
+    let credentials = config.hue.context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
+    let bridge = HueBridgeClient::new(credentials.bridge)?;
+    let id = bridge.create_entertainment_area(&credentials.app_key, name, service_ids)?;
+    println!("{name}\\t{id}");
     Ok(())
 }
 
