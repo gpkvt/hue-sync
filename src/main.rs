@@ -185,6 +185,7 @@ fn run_sync() -> Result<()> {
         .context("the selected Entertainment area no longer exists on the Hue Bridge")?;
     let channels: Vec<u8> = area.channels.iter().map(|channel| channel.channel_id).collect();
     anyhow::ensure!(!channels.is_empty(), "selected Entertainment area has no stream channels");
+    let lamp_layout = config.area_layouts.iter().find(|layout| layout.area_id == area_id).map(|layout| layout.lamps.clone()).unwrap_or_default();
 
     // Start audio capture before activating the area, so a missing audio server
     // cannot leave the Hue Bridge in streaming mode.
@@ -267,10 +268,14 @@ fn run_sync() -> Result<()> {
         });
         previous_color = Some(color);
         let colors: Vec<ChannelColor> = channels.iter().enumerate().map(|(index, &channel_id)| {
-            let fraction = match settings.distribution.as_str() {
-                "alternate" => if index % 2 == 0 { 0.0 } else { 0.5 },
-                "spectrum" if channels.len() > 1 => index as f32 / (channels.len() - 1) as f32,
-                _ => 0.0,
+            let fraction = if let Some(lamp) = lamp_layout.iter().find(|lamp| lamp.channel_id == channel_id) {
+                lamp.x.clamp(0.0, 1.0) * 0.75 + (1.0 - lamp.y.clamp(0.0, 1.0)) * 0.25
+            } else {
+                match settings.distribution.as_str() {
+                    "alternate" => if index % 2 == 0 { 0.0 } else { 0.5 },
+                    "spectrum" if channels.len() > 1 => index as f32 / (channels.len() - 1) as f32,
+                    _ => 0.0,
+                }
             };
             ChannelColor { channel_id, color: rotate_hue(color, settings.color_range * fraction) }
         }).collect();
