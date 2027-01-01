@@ -124,7 +124,8 @@ fn list_lamps(area_id: Option<String>) -> Result<()> {
     let area_id = area_id.or(config.entertainment_area.clone()).context("no Entertainment area selected")?;
     let lamps = HueBridgeClient::new(credentials.bridge)?.entertainment_lamps(&credentials.app_key, &area_id)?;
     for lamp in lamps {
-        println!("{}\\t{}\\t{}", lamp.channel_id, lamp.light_id, lamp.name.replace(['\\t', '\\n'], " "));
+        println!("{}\t{}\t{}", lamp.channel_id, lamp.light_id, lamp.name.replace(['\t', '
+'], " "));
     }
     Ok(())
 }
