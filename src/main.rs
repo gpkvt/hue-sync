@@ -21,8 +21,7 @@ fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("audio-test") => audio_test(),
-        Some("audio-apps") => list_audio_apps(),\n        Some("lamps") => list_lamps(args.next()),
-        Some("sync") => run_sync(),
+        Some("audio-apps") => list_audio_apps(),\n        Some("sync") => run_sync(),
         Some("discover") => discover_bridges(),
         Some("pair") => pair(args.next()),
         Some("areas") => list_areas(),
@@ -44,8 +43,7 @@ fn print_help() {
     println!("  hue-sync areas                List configured Entertainment areas");
     println!("  hue-sync select-area <id>     Select the Entertainment area to use");
     println!("  hue-sync audio-test           Capture system output and show audio levels");
-    println!("  hue-sync audio-apps           List currently active audio applications");\n    println!("  hue-sync lamps [area-id]      List lamps in an Entertainment area");
-    println!("  hue-sync sync                Synchronise the selected Hue area with the configured audio source (settings are read live)");
+    println!("  hue-sync audio-apps           List currently active audio applications");\n    println!("  hue-sync sync                Synchronise the selected Hue area with the configured audio source (settings are read live)");
     println!("  hue-sync --help               Show this help");
 }
 
@@ -115,18 +113,6 @@ fn select_area(area_id: Option<String>) -> Result<()> {
     config.entertainment_area = Some(area_id);
     config.save()?;
     println!("Selected Entertainment area: {name}");
-    Ok(())
-}
-
-fn list_lamps(area_id: Option<String>) -> Result<()> {
-    let config = AppConfig::load()?;
-    let credentials = config.hue.as_ref().context("no paired Hue Bridge")?;
-    let area_id = area_id.or(config.entertainment_area.clone()).context("no Entertainment area selected")?;
-    let lamps = HueBridgeClient::new(credentials.bridge)?.entertainment_lamps(&credentials.app_key, &area_id)?;
-    for lamp in lamps {
-        println!("{}\t{}\t{}", lamp.channel_id, lamp.light_id, lamp.name.replace(['\t', '
-'], " "));
-    }
     Ok(())
 }
 
