@@ -12,7 +12,7 @@ On Pop!_OS or Ubuntu:
 sudo apt install cargo rustc rust-clippy pulseaudio-utils pipewire-pulse libssl-dev pkg-config libgtk-4-dev
 ~~~
 
-Rust 1.80 or newer is required. Check with `rustc --version`.
+Rust 1.87 or newer is required. Check with `rustc --version`.
 
 ## Build and install
 

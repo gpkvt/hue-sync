@@ -4,7 +4,19 @@ All notable changes to Hue Sync are documented here. This project follows [Seman
 
 ## Unreleased
 
-No unreleased changes.
+### Fixed
+
+- **New area…** and **Arrange lamps…** found no lamps because the CLI printed a literal `\t` instead of a tab between fields.
+- The systemd unit in release archives pointed at the build machine's home directory; it now uses `~/.local/bin` of the installing user.
+
+### Security
+
+- Update `url` and `idna` to resolve RUSTSEC-2026-0592 and RUSTSEC-2024-0421, and `zbus` to resolve RUSTSEC-2026-0752.
+
+### Changed
+
+- Commit `Cargo.lock` so local, CI and release builds use the same dependency versions.
+- Correct the declared minimum Rust version to 1.87, which the system tray dependencies already required.
 
 ## [0.1.2] - 2027-01-01
 
