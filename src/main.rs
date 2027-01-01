@@ -306,32 +306,6 @@ fn scale_color(color: Rgb, factor: f32) -> Rgb {
     }
 }
 
-#[cfg(test)]
-mod silence_tests {
-    use super::*;
-
-    #[test]
-    fn silence_fades_down_before_breathing() {
-        assert!((silence_brightness(Duration::ZERO) - 1.0).abs() < f32::EPSILON);
-        assert!((silence_brightness(Duration::from_millis(800)) - 0.5).abs() < 0.001);
-    }
-
-    #[test]
-    fn silence_breathes_between_twenty_and_fifty_percent() {
-        let low = silence_brightness(Duration::from_millis(2_600));
-        let high = silence_brightness(Duration::from_millis(4_400));
-        assert!((low - 0.2).abs() < 0.001);
-        assert!((high - 0.5).abs() < 0.001);
-    }
-
-    #[test]
-    fn scaling_never_changes_the_retained_colour() {
-        let color = Rgb { red: 200, green: 100, blue: 50 };
-        let dimmed = scale_color(color, 0.25);
-        assert_eq!(dimmed, Rgb { red: 50, green: 25, blue: 13 });
-    }
-}
-
 fn rotate_hue(color: Rgb, degrees: f32) -> Rgb {
     if degrees == 0.0 || color == Rgb::default() {
         return color;
@@ -364,5 +338,32 @@ fn rotate_hue(color: Rgb, degrees: f32) -> Rgb {
         red: ((rr + m) * 255.0).round() as u8,
         green: ((gg + m) * 255.0).round() as u8,
         blue: ((bb + m) * 255.0).round() as u8,
+    }
+}
+
+
+#[cfg(test)]
+mod silence_tests {
+    use super::*;
+
+    #[test]
+    fn silence_fades_down_before_breathing() {
+        assert!((silence_brightness(Duration::ZERO) - 1.0).abs() < f32::EPSILON);
+        assert!((silence_brightness(Duration::from_millis(800)) - 0.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn silence_breathes_between_twenty_and_fifty_percent() {
+        let low = silence_brightness(Duration::from_millis(2_600));
+        let high = silence_brightness(Duration::from_millis(4_400));
+        assert!((low - 0.2).abs() < 0.001);
+        assert!((high - 0.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn scaling_never_changes_the_retained_colour() {
+        let color = Rgb { red: 200, green: 100, blue: 50 };
+        let dimmed = scale_color(color, 0.25);
+        assert_eq!(dimmed, Rgb { red: 50, green: 25, blue: 13 });
     }
 }
