@@ -297,8 +297,7 @@ fn build_ui(app: &gtk::Application) {
     }
 
     let status = gtk::Label::new(Some("Discover your Hue Bridge to get started."));
-    status.set_halign(gtk::Align::Start);
-    status.set_wrap(true);    status.add_css_class("dim-label");
+    status.set_halign(gtk::Align::Start);    status.set_wrap(true);    status.add_css_class("dim-label");
     root.append(&status);
 
     let child: Rc<RefCell<Option<Child>>> = Rc::new(RefCell::new(None));
@@ -350,6 +349,8 @@ fn build_ui(app: &gtk::Application) {
         let start_button = start_button.clone();
         let stop_button = stop_button.clone();
         let child = child.clone();
+        let notice_box = settings_notice_box.clone();
+        let notice_label = settings_notice.clone();
         let toggle_guard = service_toggle_guard.clone();
         service_check.connect_toggled(move |check| {
             if toggle_guard.get() { return; }
@@ -367,6 +368,7 @@ fn build_ui(app: &gtk::Application) {
                 Ok(()) => {
                     service_enabled.set(enable);
                     service_active.set(enable);
+                    update_settings_notice(&notice_box, &notice_label, enable);
                     start_button.set_sensitive(!enable);
                     stop_button.set_sensitive(enable);
                     status.set_text(if enable { "Hue Sync service started and enabled for login." } else { "Hue Sync service stopped and disabled." });
@@ -597,8 +599,7 @@ fn build_ui(app: &gtk::Application) {
                 body.set_margin_end(12);
                 let name = gtk::Entry::new();
                 name.set_placeholder_text(Some("Entertainment area name"));                body.append(&name);
-                let hint = gtk::Label::new(Some("Choose the compatible lamps to include."));
-                hint.set_halign(gtk::Align::Start);
+                let hint = gtk::Label::new(Some("Choose the compatible lamps to include."));                hint.set_halign(gtk::Align::Start);
                 body.append(&hint);
                 let selections: Rc<RefCell<Vec<(String, gtk::CheckButton)>>> = Rc::new(RefCell::new(Vec::new()));
                 for device in devices {
@@ -897,8 +898,7 @@ fn build_ui(app: &gtk::Application) {
             if service_enabled.get() {
                 match systemctl_user(&["stop", "hue-sync.service"]) {
                     Ok(()) => { service_active.set(false); update_settings_notice(&notice_box, &notice_label, false); start_button.set_sensitive(true); stop_button_for_callback.set_sensitive(false); status.set_text("Hue Sync systemd service stopped."); }
-                    Err(error) => status.set_text(&format!("Could not stop Hue Sync service: {error}")),
-                }
+                    Err(error) => status.set_text(&format!("Could not stop Hue Sync service: {error}")),                }
                 return;
             }
             if let Some(process) = child.borrow().as_ref() {
