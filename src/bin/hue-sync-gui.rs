@@ -26,6 +26,20 @@ struct AvailableLamp {
     service_id: String,
 }
 
+struct Scene {
+    id: String,
+    group: String,
+    name: String,
+}
+
+/// Widgets that change whenever synchronisation starts or stops.
+#[derive(Clone)]
+struct SyncStateUi {
+    notice_box: gtk::Box,
+    notice_label: gtk::Label,
+    scene_row: gtk::Box,
+}
+
 enum TrayCommand {
     Show,
     Quit,
@@ -261,7 +275,6 @@ fn build_ui(app: &gtk::Application) {
 
     let service_enabled = Rc::new(Cell::new(systemd_service_enabled()));
     let service_active = Rc::new(Cell::new(systemd_service_active()));
-    update_settings_notice(&settings_notice_box, &settings_notice, service_active.get());
     let service_toggle_guard = Rc::new(Cell::new(false));
     let service_check = gtk::CheckButton::with_label("Run as a systemd user service (start now and at login)");
     service_check.set_active(service_enabled.get());
@@ -291,6 +304,27 @@ fn build_ui(app: &gtk::Application) {
     playback_row.append(&start_button);
     playback_row.append(&stop_button);
     root.append(&playback_row);
+
+    let scene_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let scene_label = gtk::Label::new(Some("Hue scene"));
+    scene_label.set_width_chars(13);
+    scene_label.set_halign(gtk::Align::Start);
+    scene_row.append(&scene_label);
+    let scene_dropdown = gtk::DropDown::from_strings(&[]);
+    scene_dropdown.set_hexpand(true);
+    let refresh_scenes_button = gtk::Button::with_label("Refresh");
+    let activate_scene_button = gtk::Button::with_label("Activate");
+    scene_row.append(&scene_dropdown);
+    scene_row.append(&refresh_scenes_button);
+    scene_row.append(&activate_scene_button);
+    root.append(&scene_row);
+
+    let sync_state_ui = SyncStateUi {
+        notice_box: settings_notice_box,
+        notice_label: settings_notice,
+        scene_row,
+    };
+    sync_state_ui.set_syncing(service_active.get());
     if service_enabled.get() {
         start_button.set_sensitive(!service_active.get());
         stop_button.set_sensitive(service_active.get());
@@ -349,8 +383,7 @@ fn build_ui(app: &gtk::Application) {
         let start_button = start_button.clone();
         let stop_button = stop_button.clone();
         let child = child.clone();
-        let notice_box = settings_notice_box.clone();
-        let notice_label = settings_notice.clone();
+        let sync_state_ui = sync_state_ui.clone();
         let toggle_guard = service_toggle_guard.clone();
         service_check.connect_toggled(move |check| {
             if toggle_guard.get() { return; }
@@ -368,7 +401,7 @@ fn build_ui(app: &gtk::Application) {
                 Ok(()) => {
                     service_enabled.set(enable);
                     service_active.set(enable);
-                    update_settings_notice(&notice_box, &notice_label, enable);
+                    sync_state_ui.set_syncing(enable);
                     start_button.set_sensitive(!enable);
                     stop_button.set_sensitive(enable);
                     status.set_text(if enable { "Hue Sync service started and enabled for login." } else { "Hue Sync service stopped and disabled." });
@@ -843,6 +876,63 @@ fn build_ui(app: &gtk::Application) {
         });
     }
 
+    let scenes: Rc<RefCell<Vec<Scene>>> = Rc::new(RefCell::new(Vec::new()));
+    {
+        let child = child.clone();
+        let status = status.clone();
+        let scenes = scenes.clone();
+        let scene_dropdown = scene_dropdown.clone();
+        refresh_scenes_button.connect_clicked(move |_| {
+            let status_done = status.clone();
+            let scenes = scenes.clone();
+            let scene_dropdown = scene_dropdown.clone();
+            run_command(&child, &status, vec!["scenes".into()], "Loading Hue scenes…", move |output| {
+                if !output.status.success() {
+                    status_done.set_text(&format!("Could not load scenes: {}", command_error(&output)));
+                    return;
+                }
+                let parsed = parse_scenes(&String::from_utf8_lossy(&output.stdout));
+                let previous = scenes.borrow().get(scene_dropdown.selected() as usize).map(|scene| scene.id.clone());
+                let labels: Vec<String> = parsed.iter()
+                    .map(|scene| format!("{} – {}", scene.group, scene.name))
+                    .collect();
+                scene_dropdown.set_model(Some(&gtk::StringList::new(
+                    &labels.iter().map(String::as_str).collect::<Vec<_>>()
+                )));
+                if let Some(index) = parsed.iter().position(|scene| Some(&scene.id) == previous.as_ref()) {
+                    scene_dropdown.set_selected(index as u32);
+                }
+                status_done.set_text(&if parsed.is_empty() {
+                    "No scenes found. Create one in the Philips Hue app first.".to_string()
+                } else {
+                    format!("Loaded {} scene(s). Choose one to activate.", parsed.len())
+                });
+                *scenes.borrow_mut() = parsed;
+            });
+        });
+    }
+
+    {
+        let child = child.clone();
+        let status = status.clone();
+        activate_scene_button.connect_clicked(move |_| {
+            let scenes = scenes.borrow();
+            let Some(scene) = scenes.get(scene_dropdown.selected() as usize) else {
+                status.set_text("Refresh the scene list and choose a scene first.");
+                return;
+            };
+            let name = scene.name.clone();
+            let status_done = status.clone();
+            run_command(&child, &status, vec!["activate-scene".into(), scene.id.clone()], "Activating scene…", move |output| {
+                if output.status.success() {
+                    status_done.set_text(&format!("Activated scene: {name}."));
+                } else {
+                    status_done.set_text(&format!("Could not activate scene: {}", command_error(&output)));
+                }
+            });
+        });
+    }
+
     {
         let child = child.clone();
         let status = status.clone();
@@ -850,12 +940,11 @@ fn build_ui(app: &gtk::Application) {
         let start_button = start_button.clone();
         let service_enabled = service_enabled.clone();
         let service_active = service_active.clone();
-        let notice_box = settings_notice_box.clone();
-        let notice_label = settings_notice.clone();
+        let sync_state_ui = sync_state_ui.clone();
         start_button.clone().connect_clicked(move |_| {
             if service_enabled.get() {
                 match systemctl_user(&["start", "hue-sync.service"]) {
-                    Ok(()) => { service_active.set(true); update_settings_notice(&notice_box, &notice_label, true); start_button.set_sensitive(false); stop_button.set_sensitive(true); status.set_text("Hue Sync systemd service started."); }
+                    Ok(()) => { service_active.set(true); sync_state_ui.set_syncing(true); start_button.set_sensitive(false); stop_button.set_sensitive(true); status.set_text("Hue Sync systemd service started."); }
                     Err(error) => status.set_text(&format!("Could not start Hue Sync service: {error}")),
                 }
                 return;
@@ -863,10 +952,9 @@ fn build_ui(app: &gtk::Application) {
             let status_done = status.clone();
             let stop_done = stop_button.clone();
             let start_done = start_button.clone();
-            let notice_box_done = notice_box.clone();
-            let notice_label_done = notice_label.clone();
+            let sync_state_done = sync_state_ui.clone();
             let started = run_command(&child, &status, vec!["sync".into()], "Starting audio-to-light synchronisation…", move |output| {
-                update_settings_notice(&notice_box_done, &notice_label_done, false);
+                sync_state_done.set_syncing(false);
                 stop_done.set_sensitive(false);
                 start_done.set_sensitive(true);
                 let message = if output.status.success() {
@@ -877,7 +965,7 @@ fn build_ui(app: &gtk::Application) {
                 status_done.set_text(&message);
             });
             if started {
-                update_settings_notice(&notice_box, &notice_label, true);
+                sync_state_ui.set_syncing(true);
                 start_button.set_sensitive(false);
                 stop_button.set_sensitive(true);
                 status.set_text("Synchronising the selected audio source with your Hue lights.");
@@ -890,14 +978,13 @@ fn build_ui(app: &gtk::Application) {
         let status = status.clone();
         let service_enabled = service_enabled.clone();
         let service_active = service_active.clone();
-        let notice_box = settings_notice_box.clone();
-        let notice_label = settings_notice.clone();
+        let sync_state_ui = sync_state_ui.clone();
         let start_button = start_button.clone();
         let stop_button_for_callback = stop_button.clone();
         stop_button.connect_clicked(move |_| {
             if service_enabled.get() {
                 match systemctl_user(&["stop", "hue-sync.service"]) {
-                    Ok(()) => { service_active.set(false); update_settings_notice(&notice_box, &notice_label, false); start_button.set_sensitive(true); stop_button_for_callback.set_sensitive(false); status.set_text("Hue Sync systemd service stopped."); }
+                    Ok(()) => { service_active.set(false); sync_state_ui.set_syncing(false); start_button.set_sensitive(true); stop_button_for_callback.set_sensitive(false); status.set_text("Hue Sync systemd service stopped."); }
                     Err(error) => status.set_text(&format!("Could not stop Hue Sync service: {error}")),                }
                 return;
             }
@@ -1093,15 +1180,24 @@ where
 }
 
 
-fn update_settings_notice(container: &gtk::Box, label: &gtk::Label, syncing: bool) {
-    if syncing {
-        container.add_css_class("warning");
-        container.remove_css_class("card");
-        label.set_markup("<b>Synchronisation is active.</b>\nStop Hue Sync before changing the Bridge or Entertainment area below. Discovery, pairing, creating/selecting areas and arranging lamps are unavailable while syncing.");
-    } else {
-        container.remove_css_class("warning");
-        container.add_css_class("card");
-        label.set_text("Stop synchronisation before changing Bridge or Entertainment area settings. Audio and lighting controls in the main window remain available while syncing.");
+impl SyncStateUi {
+    fn set_syncing(&self, syncing: bool) {
+        // Streaming overrides the lights, so scenes are only offered while idle.
+        self.scene_row.set_sensitive(!syncing);
+        self.scene_row.set_tooltip_text(Some(if syncing {
+            "Stop synchronisation to activate a scene."
+        } else {
+            "Activate a scene stored on the Hue Bridge."
+        }));
+        if syncing {
+            self.notice_box.add_css_class("warning");
+            self.notice_box.remove_css_class("card");
+            self.notice_label.set_markup("<b>Synchronisation is active.</b>\nStop Hue Sync before changing the Bridge or Entertainment area below. Discovery, pairing, creating/selecting areas and arranging lamps are unavailable while syncing.");
+        } else {
+            self.notice_box.remove_css_class("warning");
+            self.notice_box.add_css_class("card");
+            self.notice_label.set_text("Stop synchronisation before changing Bridge or Entertainment area settings. Audio and lighting controls in the main window remain available while syncing.");
+        }
     }
 }
 
@@ -1126,6 +1222,17 @@ fn parse_available_lamps(output: &str) -> Vec<AvailableLamp> {
         let (service_id, name) = line.split_once('\t')?;
         if service_id.trim().is_empty() { return None; }
         Some(AvailableLamp { service_id: service_id.trim().to_string(), name: name.trim().to_string() })
+    }).collect()
+}
+
+fn parse_scenes(output: &str) -> Vec<Scene> {
+    output.lines().filter_map(|line| {
+        let mut fields = line.splitn(3, '\t');
+        Some(Scene {
+            id: fields.next()?.to_string(),
+            group: fields.next()?.to_string(),
+            name: fields.next()?.to_string(),
+        })
     }).collect()
 }
 

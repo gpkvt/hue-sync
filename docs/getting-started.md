@@ -56,6 +56,10 @@ Start audio playback, then select **Start syncing**. Select **Stop** or press Ct
 
 Settings are saved as they change and reloaded by a running sync process. Lighting and audio-source changes therefore take effect without restarting synchronisation.
 
+## Activate a Hue scene
+
+While synchronisation is stopped, select **Refresh** next to **Hue scene** in the main window, choose a scene and select **Activate**. Scenes are created in the Philips Hue app and are listed with their room or zone. The scene controls are disabled while syncing, and activation is refused if any Entertainment area on the Bridge is streaming, including from another application.
+
 ## Background operation
 
 ### System tray and startup

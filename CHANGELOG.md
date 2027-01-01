@@ -4,7 +4,9 @@ All notable changes to Hue Sync are documented here. This project follows [Seman
 
 ## Unreleased
 
-No unreleased changes.
+### Added
+
+- Hue scene control: choose and activate a Bridge scene from the main window, or use `hue-sync scenes` and `hue-sync activate-scene <scene-id>`. Scenes can only be activated while synchronisation is not active.
 
 ## [0.1.3] - 2027-01-01
 

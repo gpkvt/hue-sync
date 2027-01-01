@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use hue_sync::{
     AnalyzerConfig, AudioAnalyzer,
     audio::SystemAudioCapture,
-    bridge::{HueAvailableLamp, HueBridgeClient, HueEntertainmentLamp, discover},
+    bridge::{HueAvailableLamp, HueBridgeClient, HueEntertainmentLamp, HueScene, discover},
     color::{music_color, Rgb},
     stream::ChannelColor,
     config::AppConfig,
@@ -30,6 +30,8 @@ fn main() -> Result<()> {
         Some("devices") => list_available_lamps(),
         Some("create-area") => create_area(args.collect()),
         Some("select-area") => select_area(args.next()),
+        Some("scenes") => list_scenes(),
+        Some("activate-scene") => activate_scene(args.next()),
         Some("--help" | "-h") | None => {
             print_help();
             Ok(())
@@ -49,6 +51,8 @@ fn print_help() {
     println!("  hue-sync devices              List compatible lamps for a new Entertainment area");
     println!("  hue-sync create-area <name> <service-id>...  Create an Entertainment area");
     println!("  hue-sync select-area <id>     Select the Entertainment area to use");
+    println!("  hue-sync scenes               List the scenes stored on the Bridge");
+    println!("  hue-sync activate-scene <id>  Activate a scene (only while no synchronisation is active)");
     println!("  hue-sync audio-test           Capture system output and show audio levels");
     println!("  hue-sync audio-apps           List currently active audio applications");
     println!("  hue-sync sync                Synchronise the selected Hue area with the configured audio source (settings are read live)");
@@ -116,6 +120,10 @@ fn entertainment_lamp_line(lamp: &HueEntertainmentLamp) -> String {
     format!("{}\t{}\t{:.4}\t{:.4}", lamp.channel_id, lamp.name, lamp.x, lamp.y)
 }
 
+fn scene_line(scene: &HueScene) -> String {
+    format!("{}\t{}\t{}", scene.id, scene.group, scene.name)
+}
+
 fn list_available_lamps() -> Result<()> {
     let config = AppConfig::load()?;
     let credentials = config.hue.context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
@@ -168,6 +176,32 @@ fn select_area(area_id: Option<String>) -> Result<()> {
     config.entertainment_area = Some(area_id);
     config.save()?;
     println!("Selected Entertainment area: {name}");
+    Ok(())
+}
+
+fn list_scenes() -> Result<()> {
+    let config = AppConfig::load()?;
+    let credentials = config.hue.context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
+    let scenes = HueBridgeClient::new(credentials.bridge)?.scenes(&credentials.app_key)?;
+    if scenes.is_empty() {
+        println!("No scenes found. Create one in the Philips Hue app first.");
+    }
+    for scene in scenes {
+        println!("{}", scene_line(&scene));
+    }
+    Ok(())
+}
+
+fn activate_scene(scene_id: Option<String>) -> Result<()> {
+    let scene_id = scene_id.context("usage: hue-sync activate-scene <scene-id>")?;
+    let config = AppConfig::load()?;
+    let credentials = config.hue.context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
+    let bridge = HueBridgeClient::new(credentials.bridge)?;
+    let scenes = bridge.scenes(&credentials.app_key)?;
+    let scene = scenes.iter().find(|scene| scene.id == scene_id)
+        .with_context(|| format!("scene not found: {scene_id}"))?;
+    bridge.activate_scene(&credentials.app_key, &scene.id)?;
+    println!("Activated scene: {} ({})", scene.name, scene.group);
     Ok(())
 }
 
@@ -446,5 +480,11 @@ mod output_tests {
             entertainment_lamp_line(&lamp).split('\t').collect::<Vec<_>>(),
             ["3", "Desk lamp", "0.2500", "1.0000"]
         );
+    }
+
+    #[test]
+    fn scenes_are_tab_separated() {
+        let scene = HueScene { id: "abc-123".into(), name: "Relax".into(), group: "Living room".into() };
+        assert_eq!(scene_line(&scene).split('\t').collect::<Vec<_>>(), ["abc-123", "Living room", "Relax"]);
     }
 }
