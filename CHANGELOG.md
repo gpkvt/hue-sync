@@ -10,6 +10,8 @@ All notable changes to Hue Sync are documented here. This project follows [Seman
 
 ### Added
 
+- Draggable two-dimensional lamp layout editor for each selected Hue Entertainment area, with local per-area position storage and spatial colour mapping.
+- CLI command to list Entertainment channel lamp names and their initial positions.
 - GTK4 desktop application alongside the command-line interface.
 - Hue Bridge discovery, pairing with a visible 30-second physical link-button window, and Entertainment-area selection.
 - Music-reactive Hue Entertainment streaming using HueStream v2 over DTLS 1.2 PSK.
