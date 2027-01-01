@@ -78,7 +78,9 @@ pub struct AppConfig {
     pub hue: Option<HueCredentials>,
     #[serde(default)]
     pub entertainment_area: Option<String>,
-    pub settings: SyncSettings,\n    /// Per-Entertainment-area lamp positions, stored locally without changing Bridge configuration.\n    pub area_layouts: Vec<AreaLayout>,\n    /// Locally managed room layouts; these do not modify Bridge room resources.\n    pub rooms: Vec<Room>,\n    pub selected_room: Option<String>,
+    pub settings: SyncSettings,
+    /// Per-Entertainment-area lamp positions, stored locally without changing Bridge configuration.
+    pub area_layouts: Vec<AreaLayout>,
 }
 
 impl AppConfig {
@@ -135,7 +137,8 @@ mod tests {
     fn default_config_has_no_credentials_or_selected_area() {
         let config = AppConfig::default();
         assert!(config.hue.is_none());
-        assert!(config.entertainment_area.is_none());\n        assert!(config.area_layouts.is_empty());\n        assert!(config.rooms.is_empty());\n        assert!(config.selected_room.is_none());
+        assert!(config.entertainment_area.is_none());
+        assert!(config.area_layouts.is_empty());
     }
 
     #[test]
