@@ -26,6 +26,7 @@ fn main() -> Result<()> {
         Some("discover") => discover_bridges(),
         Some("pair") => pair(args.next()),
         Some("areas") => list_areas(),
+        Some("lamps") => list_lamps(args.next()),
         Some("select-area") => select_area(args.next()),
         Some("--help" | "-h") | None => {
             print_help();
@@ -42,6 +43,7 @@ fn print_help() {
     println!("  hue-sync discover             Find Hue Bridges on the local network");
     println!("  hue-sync pair <bridge-ip>     Pair with a Bridge (press its link button first)");
     println!("  hue-sync areas                List configured Entertainment areas");
+    println!("  hue-sync lamps <area-id>      List lamps and their Entertainment channel positions");
     println!("  hue-sync select-area <id>     Select the Entertainment area to use");
     println!("  hue-sync audio-test           Capture system output and show audio levels");
     println!("  hue-sync audio-apps           List currently active audio applications");
@@ -97,6 +99,20 @@ fn list_areas() -> Result<()> {
             area.status,
             area.id
         );
+    }
+    Ok(())
+}
+
+fn list_lamps(area_id: Option<String>) -> Result<()> {
+    let area_id = area_id.context("usage: hue-sync lamps <area-id>")?;
+    let config = AppConfig::load()?;
+    let credentials = config.hue.context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
+    let bridge = HueBridgeClient::new(credentials.bridge)?;
+    let areas = bridge.entertainment_areas(&credentials.app_key)?;
+    let area = areas.iter().find(|area| area.id == area_id)
+        .with_context(|| format!("Entertainment area not found: {area_id}"))?;
+    for lamp in bridge.entertainment_lamps(&credentials.app_key, area)? {
+        println!("{}\\t{}\\t{:.4}\\t{:.4}", lamp.channel_id, lamp.name, lamp.x, lamp.y);
     }
     Ok(())
 }
