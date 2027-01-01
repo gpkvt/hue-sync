@@ -11,7 +11,7 @@ A native Linux application that synchronises Philips Hue Entertainment lights wi
 - Captures an individual application's audio stream, keeps it audible through a loopback, and attempts to restore its original routing when syncing stops.
 - Analyses bass, midrange, treble, overall level and transients using FFT and level processing, with a low-latency 512-sample window (about 10.7 ms at 48 kHz).
 - Streams music-reactive RGB colours to a Hue Entertainment area using HueStream v2 over DTLS 1.2 PSK.
-- Discovers and pairs with Hue Bridges, then lists and selects Entertainment areas.
+- Discovers and pairs with Hue Bridges, creates Entertainment areas from compatible lamps, and lists/selects existing areas.
 - Provides a draggable room-layout editor for the selected Entertainment area; lamp positions are saved locally and influence the spatial colour distribution.
 - Uses low-latency audio capture and fast colour updates to reduce the delay between sound and light.\n- Applies lighting and audio-source preference changes live while synchronisation is running.
 - Keeps the last colour softly breathing during short silent gaps between tracks, then resumes music reaction when audio returns.
@@ -61,12 +61,13 @@ make uninstall PREFIX=/usr/local
 
 ## Pair and start
 
-1. Create an Entertainment area and assign lights in the Philips Hue app.
-2. Open Hue Sync and choose **Bridge settings…**.
-3. Discover your Bridge or enter its local IP address.
-4. Start pairing, then press the Bridge's physical link button when prompted. Pairing retries for up to 30 seconds.
-5. Refresh Entertainment areas and select the area.
-6. Return to the main window, choose an audio source and select **Start syncing**.
+1. Open Hue Sync and choose **Bridge settings…**.
+2. Pair with your Hue Bridge.
+3. Refresh the Entertainment-area list, then choose **New area…** to create one from compatible lamps, or select an existing area.
+4. Discover your Bridge or enter its local IP address.
+5. Start pairing, then press the Bridge's physical link button when prompted. Pairing retries for up to 30 seconds.
+6. Select an existing area or create one, then use **Arrange lamps…** to place its lamps.
+7. Return to the main window, choose an audio source and select **Start syncing**.
 
 See [Getting started](docs/getting-started.md) for the full setup guide.
 
@@ -110,6 +111,8 @@ The CLI uses the same saved Bridge and synchronisation configuration:
 hue-sync discover
 hue-sync pair <bridge-ip>
 hue-sync areas
+hue-sync devices
+hue-sync create-area "Living room" <service-id>...
 hue-sync lamps <area-id>
 hue-sync select-area <area-id>
 hue-sync audio-test
