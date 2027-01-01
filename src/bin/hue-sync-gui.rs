@@ -8,7 +8,7 @@ use std::os::unix::process::ExitStatusExt;
 use std::process::{Child, Command, Output, Stdio};
 use std::rc::Rc;
 use std::time::Duration;
-use hue_sync::config::{AppConfig, AreaLayout, LampPosition, SyncSettings};
+use hue_sync::config::{AppConfig, AreaLayout, LampPosition, NormalScene, SyncSettings};
 
 struct Area {
     name: String,
@@ -245,6 +245,20 @@ fn build_ui(app: &gtk::Application) {
     audio_row.append(&refresh_apps_button);
     root.append(&audio_row);
 
+    let scene_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let scene_label = gtk::Label::new(Some("Normal scene"));
+    scene_label.set_width_chars(13);
+    scene_label.set_halign(gtk::Align::Start);
+    scene_row.append(&scene_label);
+    let scenes: Rc<RefCell<Vec<NormalScene>>> = Rc::new(RefCell::new(saved_config.normal_scene.iter().cloned().collect()));
+    let scene_dropdown = gtk::DropDown::builder().model(&scene_model(&scenes.borrow())).hexpand(true).build();
+    scene_dropdown.set_selected(scenes.borrow().len() as u32);
+    scene_dropdown.set_tooltip_text(Some("Hue scene to return to when you are done syncing."));
+    let refresh_scenes_button = gtk::Button::with_label("Refresh scenes");
+    scene_row.append(&scene_dropdown);
+    scene_row.append(&refresh_scenes_button);
+    root.append(&scene_row);
+
     let close_to_tray_check = gtk::CheckButton::with_label("Close to system tray and keep running in the background");
     close_to_tray_check.set_active(saved_settings.close_to_tray);
     root.append(&close_to_tray_check);
@@ -295,6 +309,13 @@ fn build_ui(app: &gtk::Application) {
         start_button.set_sensitive(!service_active.get());
         stop_button.set_sensitive(service_active.get());
     }
+
+    // A scene cannot take over while the lights are being streamed to, so the
+    // button is available exactly when there is nothing to stop.
+    let scene_button = gtk::Button::with_label("Switch to normal scene");
+    scene_button.set_tooltip_text(Some("Available when synchronisation is stopped."));
+    stop_button.bind_property("sensitive", &scene_button, "sensitive").invert_boolean().sync_create().build();
+    root.append(&scene_button);
 
     let status = gtk::Label::new(Some("Discover your Hue Bridge to get started."));
     status.set_halign(gtk::Align::Start);    status.set_wrap(true);    status.add_css_class("dim-label");
@@ -466,6 +487,86 @@ fn build_ui(app: &gtk::Application) {
                 *audio_apps.borrow_mut() = parsed;
                 audio_source.set_selected(selected);
                 status_done.set_text(&format!("Found {count} active audio application(s)."));
+            });
+        });
+    }
+
+    let scene_guard = Rc::new(Cell::new(false));
+    {
+        let status = status.clone();
+        let scenes = scenes.clone();
+        let scene_guard = scene_guard.clone();
+        scene_dropdown.connect_selected_notify(move |dropdown| {
+            if scene_guard.get() { return; }
+            let scene = (dropdown.selected() as usize).checked_sub(1)
+                .and_then(|index| scenes.borrow().get(index).cloned());
+            if let Err(error) = update_normal_scene(scene) {
+                status.set_text(&format!("Could not save normal scene: {error}"));
+            }
+        });
+    }
+    {
+        let child = child.clone();
+        let status = status.clone();
+        refresh_scenes_button.connect_clicked(move |_| {
+            let status_done = status.clone();
+            let scenes = scenes.clone();
+            let scene_dropdown = scene_dropdown.clone();
+            let scene_guard = scene_guard.clone();
+            run_command(&child, &status, vec!["scenes".into()], "Loading Hue scenes…", move |output| {
+                if !output.status.success() {
+                    status_done.set_text(&format!("Could not load scenes: {}", command_error(&output)));
+                    return;
+                }
+                let parsed = parse_scenes(&String::from_utf8_lossy(&output.stdout));
+                let saved = AppConfig::load().ok().and_then(|config| config.normal_scene);
+                let selected = saved.as_ref().and_then(|saved| parsed.iter().position(|scene| scene.id == saved.id));
+                // Replacing the model resets the selection; do not save that.
+                scene_guard.set(true);
+                scene_dropdown.set_model(Some(&scene_model(&parsed)));
+                scene_dropdown.set_selected(selected.map_or(0, |index| index as u32 + 1));
+                scene_guard.set(false);
+                let message = if parsed.is_empty() {
+                    "No scenes found. Create one in the Philips Hue app first.".to_string()
+                } else if selected.is_none() {
+                    format!("Loaded {} scene(s). Choose your normal scene from the list.", parsed.len())
+                } else {
+                    format!("Loaded {} scene(s).", parsed.len())
+                };
+                *scenes.borrow_mut() = parsed;
+                status_done.set_text(&message);
+                if saved.is_some() && selected.is_none() {
+                    if let Err(error) = update_normal_scene(None) {
+                        status_done.set_text(&format!("Could not clear the deleted normal scene: {error}"));
+                    }
+                }
+            });
+        });
+    }
+    {
+        let child = child.clone();
+        let status = status.clone();
+        let refresh_scenes_button = refresh_scenes_button.clone();
+        scene_button.connect_clicked(move |_| {
+            let scene = match AppConfig::load() {
+                Ok(config) => config.normal_scene,
+                Err(error) => {
+                    status.set_text(&format!("Could not read the normal scene: {error}"));
+                    return;
+                }
+            };
+            let Some(scene) = scene else {
+                // Nothing chosen yet: load the list and ask for a choice.
+                refresh_scenes_button.emit_clicked();
+                return;
+            };
+            let status_done = status.clone();
+            run_command(&child, &status, vec!["scene".into()], "Switching to your normal scene…", move |output| {
+                if output.status.success() {
+                    status_done.set_text(&format!("Switched to {}.", scene.name));
+                } else {
+                    status_done.set_text(&format!("Could not switch scene: {}", command_error(&output)));
+                }
             });
         });
     }
@@ -1119,6 +1220,26 @@ fn update_audio_source(source: &str) -> anyhow::Result<()> {
     config.settings.audio_source = source.to_string();
     config.settings.validate()?;
     config.save()
+}
+
+fn update_normal_scene(scene: Option<NormalScene>) -> anyhow::Result<()> {
+    let mut config = AppConfig::load()?;
+    config.normal_scene = scene;
+    config.save()
+}
+
+fn scene_model(scenes: &[NormalScene]) -> gtk::StringList {
+    let model = gtk::StringList::new(&["Choose a scene…"]);
+    for scene in scenes { model.append(&scene.name); }
+    model
+}
+
+fn parse_scenes(output: &str) -> Vec<NormalScene> {
+    output.lines().filter_map(|line| {
+        let (id, name) = line.split_once('\t')?;
+        if id.trim().is_empty() { return None; }
+        Some(NormalScene { id: id.trim().to_string(), name: name.trim().to_string() })
+    }).collect()
 }
 
 fn parse_available_lamps(output: &str) -> Vec<AvailableLamp> {

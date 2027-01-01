@@ -79,6 +79,14 @@ pub struct HueEntertainmentLamp {
     pub y: f32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HueScene {
+    pub id: String,
+    pub name: String,
+    /// Room or zone the scene belongs to; empty when it has none.
+    pub group: String,
+}
+
 #[derive(Deserialize)]
 struct AreaResponse {
     #[serde(default)]
@@ -264,6 +272,31 @@ impl HueBridgeClient {
         Ok(lamps)
     }
 
+    /// List the scenes stored on the Bridge with the room or zone they belong to.
+    pub fn scenes(&self, app_key: &str) -> Result<Vec<HueScene>> {
+        let scenes = self.get_resource_collection(app_key, "scene")?;
+        let mut groups = self.get_resource_collection(app_key, "room")?;
+        groups.extend(self.get_resource_collection(app_key, "zone")?);
+        Ok(resolve_scenes(&scenes, &groups))
+    }
+
+    /// Switch a scene's room or zone to that scene.
+    pub fn activate_scene(&self, app_key: &str, scene_id: &str) -> Result<()> {
+        let endpoint = format!("https://{}/clip/v2/resource/scene/{}", self.address, scene_id);
+        let response = self.http.put(endpoint)
+            .header("hue-application-key", app_key)
+            .json(&serde_json::json!({ "recall": { "action": "active" } }))
+            .send()
+            .context("could not activate the Hue scene")?
+            .error_for_status()
+            .context("Hue Bridge rejected the scene; it may have been deleted")?;
+        let payload: Value = response.json().context("Hue Bridge returned invalid scene data")?;
+        if let Some(error) = payload.pointer("/errors/0") {
+            bail!("Hue Bridge reported a scene error: {error}");
+        }
+        Ok(())
+    }
+
     fn get_resource_collection(&self, app_key: &str, resource: &str) -> Result<Vec<Value>> {
         let endpoint = format!("https://{}/clip/v2/resource/{}", self.address, resource);
         let response = self.http.get(endpoint)
@@ -321,6 +354,20 @@ impl HueBridgeClient {
         }
         Ok(payload.data)
     }
+}
+
+fn resolve_scenes(scenes: &[Value], groups: &[Value]) -> Vec<HueScene> {
+    let text = |value: &Value, pointer: &str| value.pointer(pointer).and_then(Value::as_str).map(str::to_string);
+    let group_names: std::collections::HashMap<String, String> = groups.iter()
+        .filter_map(|group| Some((text(group, "/id")?, text(group, "/metadata/name")?)))
+        .collect();
+    let mut result: Vec<HueScene> = scenes.iter().filter_map(|scene| Some(HueScene {
+        id: text(scene, "/id")?,
+        name: text(scene, "/metadata/name")?,
+        group: text(scene, "/group/rid").and_then(|id| group_names.get(&id).cloned()).unwrap_or_default(),
+    })).collect();
+    result.sort_by_key(|scene| (scene.group.to_lowercase(), scene.name.to_lowercase()));
+    result
 }
 
 /// Discover Hue Bridges using mDNS, Philips' discovery service, and legacy SSDP.
@@ -478,6 +525,23 @@ mod tests {
             header_value(response, "location"),
             Some("http://192.168.1.2/description.xml")
         );
+    }
+
+    #[test]
+    fn scenes_are_named_and_sorted_by_room() {
+        let scenes = [
+            serde_json::json!({ "id": "s1", "metadata": { "name": "Relax" }, "group": { "rid": "r1", "rtype": "room" } }),
+            serde_json::json!({ "id": "s2", "metadata": { "name": "Bright" }, "group": { "rid": "r1", "rtype": "room" } }),
+            serde_json::json!({ "id": "s3", "metadata": { "name": "Read" }, "group": { "rid": "z1", "rtype": "zone" } }),
+            serde_json::json!({ "metadata": { "name": "No id" } }),
+        ];
+        let groups = [
+            serde_json::json!({ "id": "r1", "metadata": { "name": "Living room" } }),
+            serde_json::json!({ "id": "z1", "metadata": { "name": "Desk" } }),
+        ];
+        let resolved = resolve_scenes(&scenes, &groups);
+        let summary: Vec<_> = resolved.iter().map(|s| (s.id.as_str(), s.group.as_str(), s.name.as_str())).collect();
+        assert_eq!(summary, [("s3", "Desk", "Read"), ("s2", "Living room", "Bright"), ("s1", "Living room", "Relax")]);
     }
 
     #[test]

@@ -82,6 +82,7 @@ The main window contains the playback and lighting controls:
 - **Bulb colours** selects **All bulbs same colour**, **Alternate colours** or **Spectrum across bulbs**.
 - **Reaction speed** controls how quickly lights follow audio changes.
 - **Audio source** selects system output or an individual active application.
+- **Normal scene** selects the Hue scene that **Switch to normal scene** restores after you stop syncing.
 
 Preferences are saved immediately. The running sync process reloads settings and applies valid changes without requiring a restart.
 
@@ -118,6 +119,9 @@ hue-sync devices
 hue-sync create-area "Living room" <service-id>...
 hue-sync lamps <area-id>
 hue-sync select-area <area-id>
+hue-sync scenes
+hue-sync select-scene <scene-id>
+hue-sync scene
 hue-sync audio-test
 hue-sync audio-apps
 hue-sync sync

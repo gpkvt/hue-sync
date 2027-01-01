@@ -4,7 +4,15 @@ All notable changes to Hue Sync are documented here. This project follows [Seman
 
 ## Unreleased
 
-No unreleased changes.
+### Added
+
+- **Switch to normal scene** button that returns the lights to a Hue scene of your choice once syncing has stopped. Choose the scene under **Normal scene** in the main window.
+- `hue-sync scenes`, `hue-sync select-scene` and `hue-sync scene` commands.
+
+### Fixed
+
+- Stopping a sync of an individual application could pause its playback. Every stream, including ones the player opened while syncing, is now moved back to a real output before the temporary sink is removed.
+- Stopping while still connecting to the Bridge now restores audio routing and the Entertainment area.
 
 ## [0.1.3] - 2027-01-01
 

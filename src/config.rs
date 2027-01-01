@@ -72,6 +72,13 @@ impl Default for LampPosition {
     fn default() -> Self { Self { channel_id: 0, name: String::new(), x: 0.5, y: 0.5 } }
 }
 
+/// Hue scene to switch to after syncing. The name is kept for display only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NormalScene {
+    pub id: String,
+    pub name: String,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
@@ -79,6 +86,7 @@ pub struct AppConfig {
     pub hue: Option<HueCredentials>,
     #[serde(default)]
     pub entertainment_area: Option<String>,
+    pub normal_scene: Option<NormalScene>,
     pub settings: SyncSettings,
     /// Per-Entertainment-area lamp positions, stored locally without changing Bridge configuration.
     pub area_layouts: Vec<AreaLayout>,
@@ -139,7 +147,17 @@ mod tests {
         let config = AppConfig::default();
         assert!(config.hue.is_none());
         assert!(config.entertainment_area.is_none());
+        assert!(config.normal_scene.is_none());
         assert!(config.area_layouts.is_empty());
+    }
+
+    #[test]
+    fn normal_scene_survives_saving_and_is_optional() {
+        let scene = NormalScene { id: "abc-123".into(), name: "Living room – Bright".into() };
+        let config = AppConfig { normal_scene: Some(scene.clone()), ..AppConfig::default() };
+        let saved = toml::to_string_pretty(&config).unwrap();
+        assert_eq!(toml::from_str::<AppConfig>(&saved).unwrap().normal_scene, Some(scene));
+        assert!(toml::from_str::<AppConfig>("[settings]\n").unwrap().normal_scene.is_none());
     }
 
     #[test]

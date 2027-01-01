@@ -4,6 +4,7 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufReader, Read};
 use std::process::{Child, ChildStdout, Command, Stdio};
+use std::time::{Duration, Instant};
 
 pub const SAMPLE_RATE: u32 = 48_000;
 pub const CHANNELS: usize = 2;
@@ -67,9 +68,34 @@ fn matches_application(properties: &Value, selector: &str) -> bool {
         .any(|key| properties.get(*key).and_then(Value::as_str).is_some_and(|value| value == selector))
 }
 
+fn sink_input_location(input: &Value) -> Option<(u32, u32)> {
+    let number = |key| input.get(key).and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok());
+    Some((number("index")?, number("sink")?))
+}
+
+/// Every stream playing into `sink`, whether or not Hue Sync moved it there.
+fn inputs_on_sink(inputs: &Value, sink: u32) -> Vec<u32> {
+    inputs.as_array().into_iter().flatten()
+        .filter_map(sink_input_location)
+        .filter(|(_, current)| *current == sink)
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// Whether any of `moved` is still between sinks. Paused streams may have no
+/// sink at all, so they are not waited for.
+fn relinking(inputs: &Value, moved: &HashSet<u32>) -> bool {
+    inputs.as_array().into_iter().flatten().any(|input| {
+        let corked = input.get("corked").and_then(Value::as_bool).unwrap_or(false);
+        !corked && sink_input_location(input)
+            .is_some_and(|(index, sink)| sink == u32::MAX && moved.contains(&index))
+    })
+}
+
 struct ApplicationRouting {
     binary: String,
     sink_name: String,
+    default_sink: String,
     module_id: String,
     loopback_module_id: String,
     original_sinks: HashMap<u32, u32>,
@@ -99,6 +125,7 @@ impl ApplicationRouting {
         let mut routing = Self {
             binary: binary.to_string(),
             sink_name: "hue_sync_capture".to_string(),
+            default_sink,
             module_id,
             loopback_module_id,
             original_sinks: HashMap::new(),
@@ -107,15 +134,20 @@ impl ApplicationRouting {
         Ok(routing)
     }
 
+    fn capture_sink_index(&self) -> Result<u32> {
+        let sinks: Value = serde_json::from_str(&pactl(&["--format=json", "list", "sinks"])?)
+            .context("could not parse PulseAudio sink list")?;
+        let index = sinks.as_array()
+            .and_then(|items| items.iter().find(|item| item.get("name").and_then(Value::as_str) == Some(self.sink_name.as_str())))
+            .and_then(|item| item.get("index")).and_then(Value::as_u64)
+            .context("Hue Sync virtual audio sink was not found")?;
+        Ok(index as u32)
+    }
+
     fn refresh(&mut self) -> Result<()> {
         let value = sink_inputs()?;
         let Some(inputs) = value.as_array() else { return Ok(()); };
-        let sinks: Value = serde_json::from_str(&pactl(&["--format=json", "list", "sinks"])?)
-            .context("could not parse PulseAudio sink list")?;
-        let target_index = sinks.as_array()
-            .and_then(|items| items.iter().find(|item| item.get("name").and_then(Value::as_str) == Some(self.sink_name.as_str())))
-            .and_then(|item| item.get("index")).and_then(Value::as_u64)
-            .context("Hue Sync virtual audio sink was not found")? as u32;
+        let target_index = self.capture_sink_index()?;
         let mut present = HashSet::new();
         for input in inputs {
             let Some(index) = input.get("index").and_then(Value::as_u64).map(|v| v as u32) else { continue; };
@@ -130,12 +162,50 @@ impl ApplicationRouting {
         self.original_sinks.retain(|index, _| present.contains(index));
         Ok(())
     }
+
+    /// Move every stream off the capture sink and wait until it has arrived.
+    /// The session manager pauses media players whose output disappears, so the
+    /// sink must be empty before it is unloaded. This includes streams that
+    /// Hue Sync never moved: a player opening a new stream for its next track
+    /// is placed on the capture sink directly by the session manager.
+    fn restore_streams(&self) -> Result<()> {
+        const TIMEOUT: Duration = Duration::from_secs(2);
+        const POLL_INTERVAL: Duration = Duration::from_millis(20);
+
+        let capture_sink = self.capture_sink_index()?;
+        // The default output may have changed since syncing started.
+        let fallback = pactl(&["get-default-sink"]).ok()
+            .map(|sink| sink.trim().to_string())
+            .filter(|sink| !sink.is_empty() && *sink != self.sink_name)
+            .unwrap_or_else(|| self.default_sink.clone());
+        let deadline = Instant::now() + TIMEOUT;
+        let mut moved = HashSet::new();
+        loop {
+            let inputs = sink_inputs()?;
+            let remaining = inputs_on_sink(&inputs, capture_sink);
+            if remaining.is_empty() && !relinking(&inputs, &moved) { return Ok(()); }
+            if Instant::now() >= deadline {
+                bail!("timed out moving application audio back to its original output");
+            }
+            for index in remaining {
+                if !moved.insert(index) { continue; }
+                let input = index.to_string();
+                let restored = self.original_sinks.get(&index)
+                    .is_some_and(|sink| pactl(&["move-sink-input", &input, &sink.to_string()]).is_ok());
+                if !restored {
+                    // The stream may also have ended meanwhile; the next poll decides.
+                    let _ = pactl(&["move-sink-input", &input, &fallback]);
+                }
+            }
+            std::thread::sleep(POLL_INTERVAL);
+        }
+    }
 }
 
 impl Drop for ApplicationRouting {
     fn drop(&mut self) {
-        for (input, sink) in &self.original_sinks {
-            let _ = pactl(&["move-sink-input", &input.to_string(), &sink.to_string()]);
+        if let Err(error) = self.restore_streams() {
+            tracing::warn!("Could not restore application audio routing: {error:#}");
         }
         let _ = pactl(&["unload-module", &self.loopback_module_id]);
         let _ = pactl(&["unload-module", &self.module_id]);
@@ -231,6 +301,28 @@ mod tests {
             "application.process.binary": "wine-preloader"
         });
         assert!(matches_application(&properties, "wine-preloader"));
+    }
+
+    #[test]
+    fn finds_every_stream_on_the_capture_sink() {
+        let inputs = serde_json::json!([
+            { "index": 10, "sink": 59, "corked": false },
+            { "index": 11, "sink": 45, "corked": false },
+            { "index": 12, "sink": 59, "corked": true },
+        ]);
+        assert_eq!(inputs_on_sink(&inputs, 59), [10, 12]);
+        assert!(inputs_on_sink(&inputs, 7).is_empty());
+    }
+
+    #[test]
+    fn waits_only_for_playing_streams_that_were_moved() {
+        let inputs = serde_json::json!([
+            { "index": 10, "sink": u32::MAX, "corked": false },
+            { "index": 11, "sink": u32::MAX, "corked": true },
+            { "index": 12, "sink": 45, "corked": false },
+        ]);
+        assert!(relinking(&inputs, &HashSet::from([10])));
+        assert!(!relinking(&inputs, &HashSet::from([11, 12])));
     }
 
     #[test]

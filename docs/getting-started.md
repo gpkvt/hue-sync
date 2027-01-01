@@ -52,7 +52,9 @@ Choose the audio source and adjust the main-window controls:
 - **Reaction speed** controls how quickly output follows audio.
 - **Audio source** selects system output or an individual application.
 
-Start audio playback, then select **Start syncing**. Select **Stop** or press Ctrl+C in the CLI to end the stream. Hue Sync attempts to deactivate the Entertainment area when the stream exits normally.
+Start audio playback, then select **Start syncing**. Select **Stop** or press Ctrl+C in the CLI to end the stream. Hue Sync attempts to deactivate the Entertainment area when the stream exits normally. Audio keeps playing.
+
+To return the lights to their usual look, choose **Refresh scenes**, pick a **Normal scene**, and select **Switch to normal scene** whenever syncing is stopped.
 
 Settings are saved as they change and reloaded by a running sync process. Lighting and audio-source changes therefore take effect without restarting synchronisation.
 
