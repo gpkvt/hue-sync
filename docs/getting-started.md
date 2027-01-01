@@ -58,9 +58,13 @@ Settings are saved as they change and reloaded by a running sync process. Lighti
 
 ## Background operation
 
-### System tray
+### System tray and startup
 
-Enable **Close to system tray and keep running in the background** in the main window. Closing the main window hides the application; the tray menu can show it again or quit. A StatusNotifierItem-compatible tray host is required.
+- **Close to system tray and keep running in the background** hides the window instead of exiting when it is closed.
+- **Start hidden in the system tray** hides the main window when the GUI launches. The tray icon can show it again. A StatusNotifierItem-compatible tray host is required; if no tray is available, Hue Sync opens normally.
+- **Start with sync active** starts audio-to-light synchronisation whenever the GUI launches. If the systemd service is already running, it is not started a second time.
+
+These are application startup preferences. To launch the GUI automatically at login, add Hue Sync to your desktop session's startup applications. The systemd user service remains the separate option for starting the sync engine at login without opening the GUI.
 
 ### systemd user service
 
