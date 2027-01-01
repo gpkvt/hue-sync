@@ -17,6 +17,7 @@ A native Linux application that synchronises Philips Hue Entertainment lights wi
 - Keeps the last colour softly breathing during short silent gaps between tracks, then resumes music reaction when audio returns.
 - Saves Bridge credentials and preferences in a private per-user configuration file.
 - Provides an optional system tray and systemd user service.
+- Can start hidden in the tray and optionally start audio synchronisation automatically when the GUI opens.
 
 ## Getting started
 
@@ -87,7 +88,9 @@ Preferences are saved immediately. The running sync process reloads settings and
 
 ### System tray
 
-Enable **Close to system tray and keep running in the background** in the main window. Closing the window hides the application. Use the tray menu to show it again or quit. This requires a StatusNotifierItem-compatible tray host.
+Enable **Close to system tray and keep running in the background** to hide the application instead of exiting when its window is closed. **Start hidden in the system tray** also hides the window on launch. Use the tray menu to show it again or quit. These options require a StatusNotifierItem-compatible tray host.
+
+Enable **Start with sync active** to begin audio-to-light synchronisation whenever the GUI opens. This works with either foreground sync or the systemd user service; an already-running service is left alone.
 
 ### systemd user service
 
