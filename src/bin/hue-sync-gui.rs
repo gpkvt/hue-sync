@@ -125,13 +125,20 @@ fn build_ui(app: &gtk::Application) {
     bridge_heading.set_halign(gtk::Align::Start);
     settings_root.append(&bridge_heading);
 
-    let settings_notice = gtk::Label::new(Some(
-        "Stop synchronisation before changing Bridge or Entertainment area settings (discovery, pairing, creating or selecting areas, or arranging lamps). Audio and lighting controls in the main window remain available while syncing."
-    ));
+    let settings_notice_box = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    settings_notice_box.set_margin_top(4);
+    settings_notice_box.set_margin_bottom(8);
+    settings_notice_box.set_margin_start(4);
+    settings_notice_box.set_margin_end(4);
+    settings_notice_box.add_css_class("card");
+    let settings_notice_icon = gtk::Image::from_icon_name("dialog-information-symbolic");
+    settings_notice_box.append(&settings_notice_icon);
+    let settings_notice = gtk::Label::new(None);
     settings_notice.set_halign(gtk::Align::Start);
     settings_notice.set_wrap(true);
-    settings_notice.add_css_class("dim-label");
-    settings_root.append(&settings_notice);
+    settings_notice.set_xalign(0.0);
+    settings_notice_box.append(&settings_notice);
+    settings_root.append(&settings_notice_box);
 
     let bridge_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let bridge_address = gtk::Entry::new();
@@ -254,6 +261,7 @@ fn build_ui(app: &gtk::Application) {
 
     let service_enabled = Rc::new(Cell::new(systemd_service_enabled()));
     let service_active = Rc::new(Cell::new(systemd_service_active()));
+    update_settings_notice(&settings_notice_box, &settings_notice, service_active.get());
     let service_toggle_guard = Rc::new(Cell::new(false));
     let service_check = gtk::CheckButton::with_label("Run as a systemd user service (start now and at login)");
     service_check.set_active(service_enabled.get());
@@ -297,8 +305,7 @@ fn build_ui(app: &gtk::Application) {
     let close_to_tray = Rc::new(Cell::new(saved_settings.close_to_tray));
     let force_quit = Rc::new(Cell::new(false));
     let areas: Rc<RefCell<Vec<Area>>> = Rc::new(RefCell::new(Vec::new()));
-    let audio_apps: Rc<RefCell<Vec<AudioApp>>> = Rc::new(RefCell::new(
-        saved_settings.audio_source.strip_prefix("app:").map(|source| vec![AudioApp {
+    let audio_apps: Rc<RefCell<Vec<AudioApp>>> = Rc::new(RefCell::new(        saved_settings.audio_source.strip_prefix("app:").map(|source| vec![AudioApp {
             name: "Saved application (refresh to identify)".to_string(),
             source: source.to_string(),
         }]).unwrap_or_default()
@@ -597,8 +604,7 @@ fn build_ui(app: &gtk::Application) {
                 for device in devices {
                     let check = gtk::CheckButton::with_label(&device.name);
                     check.set_active(true);
-                    body.append(&check);
-                    selections.borrow_mut().push((device.service_id, check));
+                    body.append(&check);                    selections.borrow_mut().push((device.service_id, check));
                 }
                 {
                     let child = child_for_callback.clone();
@@ -843,10 +849,12 @@ fn build_ui(app: &gtk::Application) {
         let start_button = start_button.clone();
         let service_enabled = service_enabled.clone();
         let service_active = service_active.clone();
+        let notice_box = settings_notice_box.clone();
+        let notice_label = settings_notice.clone();
         start_button.clone().connect_clicked(move |_| {
             if service_enabled.get() {
                 match systemctl_user(&["start", "hue-sync.service"]) {
-                    Ok(()) => { service_active.set(true); start_button.set_sensitive(false); stop_button.set_sensitive(true); status.set_text("Hue Sync systemd service started."); }
+                    Ok(()) => { service_active.set(true); update_settings_notice(&notice_box, &notice_label, true); start_button.set_sensitive(false); stop_button.set_sensitive(true); status.set_text("Hue Sync systemd service started."); }
                     Err(error) => status.set_text(&format!("Could not start Hue Sync service: {error}")),
                 }
                 return;
@@ -854,7 +862,10 @@ fn build_ui(app: &gtk::Application) {
             let status_done = status.clone();
             let stop_done = stop_button.clone();
             let start_done = start_button.clone();
+            let notice_box_done = notice_box.clone();
+            let notice_label_done = notice_label.clone();
             let started = run_command(&child, &status, vec!["sync".into()], "Starting audio-to-light synchronisation…", move |output| {
+                update_settings_notice(&notice_box_done, &notice_label_done, false);
                 stop_done.set_sensitive(false);
                 start_done.set_sensitive(true);
                 let message = if output.status.success() {
@@ -865,6 +876,7 @@ fn build_ui(app: &gtk::Application) {
                 status_done.set_text(&message);
             });
             if started {
+                update_settings_notice(&notice_box, &notice_label, true);
                 start_button.set_sensitive(false);
                 stop_button.set_sensitive(true);
                 status.set_text("Synchronising the selected audio source with your Hue lights.");
@@ -877,12 +889,14 @@ fn build_ui(app: &gtk::Application) {
         let status = status.clone();
         let service_enabled = service_enabled.clone();
         let service_active = service_active.clone();
+        let notice_box = settings_notice_box.clone();
+        let notice_label = settings_notice.clone();
         let start_button = start_button.clone();
         let stop_button_for_callback = stop_button.clone();
         stop_button.connect_clicked(move |_| {
             if service_enabled.get() {
                 match systemctl_user(&["stop", "hue-sync.service"]) {
-                    Ok(()) => { service_active.set(false); start_button.set_sensitive(true); stop_button_for_callback.set_sensitive(false); status.set_text("Hue Sync systemd service stopped."); }
+                    Ok(()) => { service_active.set(false); update_settings_notice(&notice_box, &notice_label, false); start_button.set_sensitive(true); stop_button_for_callback.set_sensitive(false); status.set_text("Hue Sync systemd service stopped."); }
                     Err(error) => status.set_text(&format!("Could not stop Hue Sync service: {error}")),
                 }
                 return;
@@ -898,7 +912,6 @@ fn build_ui(app: &gtk::Application) {
             }
         });
     }
-
     {
         let child = child.clone();
         let settings_window = settings_window.clone();
@@ -1079,6 +1092,18 @@ where
     true
 }
 
+
+fn update_settings_notice(container: &gtk::Box, label: &gtk::Label, syncing: bool) {
+    if syncing {
+        container.add_css_class("warning");
+        container.remove_css_class("card");
+        label.set_markup("<b>Synchronisation is active.</b>\nStop Hue Sync before changing the Bridge or Entertainment area below. Discovery, pairing, creating/selecting areas and arranging lamps are unavailable while syncing.");
+    } else {
+        container.remove_css_class("warning");
+        container.add_css_class("card");
+        label.set_text("Stop synchronisation before changing Bridge or Entertainment area settings. Audio and lighting controls in the main window remain available while syncing.");
+    }
+}
 
 fn configure_slider(scale: &gtk::Scale) {
     // Keep every lighting slider aligned and visually consistent.
