@@ -16,9 +16,9 @@ pub struct AnalyzerConfig {
 impl Default for AnalyzerConfig {
     fn default() -> Self {
         Self {
-            frame_size: 2048,
+            frame_size: 512,
             sample_rate: 48_000,
-            smoothing: 0.35,
+            smoothing: 0.85,
             bass_max_hz: 250.0,
             mid_max_hz: 4_000.0,
         }
@@ -169,7 +169,7 @@ mod tests {
     #[test]
     fn silence_produces_zero_features() {
         let mut analyser = AudioAnalyzer::new(AnalyzerConfig::default()).unwrap();
-        let result = analyser.process(&[0.0; 2048]).unwrap();
+        let result = analyser.process(&[0.0; 512]).unwrap();
         assert_abs_diff_eq!(result.level, 0.0, epsilon = 1e-6);
         assert_abs_diff_eq!(result.bass, 0.0, epsilon = 1e-6);
         assert!(!result.is_active());
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn bass_tone_is_detected_in_bass_band() {
         let mut analyser = AudioAnalyzer::new(AnalyzerConfig::default()).unwrap();
-        let result = analyser.process(&tone(100.0, 0.8, 2048, 48_000)).unwrap();
+        let result = analyser.process(&tone(100.0, 0.8, 512, 48_000)).unwrap();
         assert!(result.bass > result.mid);
         assert!(result.bass > result.treble);
         assert!(result.is_active());
@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn treble_tone_is_detected_in_treble_band() {
         let mut analyser = AudioAnalyzer::new(AnalyzerConfig::default()).unwrap();
-        let result = analyser.process(&tone(8_000.0, 0.8, 2048, 48_000)).unwrap();
+        let result = analyser.process(&tone(8_000.0, 0.8, 512, 48_000)).unwrap();
         assert!(result.treble > result.bass);
         assert!(result.treble > result.mid);
     }
@@ -197,7 +197,7 @@ mod tests {
         let mut analyser = AudioAnalyzer::new(AnalyzerConfig::default()).unwrap();
         analyser.process(&tone(100.0, 0.8, 2048, 48_000)).unwrap();
         analyser.reset();
-        let result = analyser.process(&vec![0.0; 2048]).unwrap();
+        let result = analyser.process(&vec![0.0; 512]).unwrap();
         assert_eq!(result, AudioFeatures::default());
     }
 
