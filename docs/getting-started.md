@@ -31,12 +31,12 @@ Start **Hue Sync** from the desktop launcher or run `hue-sync-gui`.
 
 ## Prepare the Hue Bridge
 
-1. Open the Philips Hue app and create an Entertainment area.
-2. Assign the lights that should participate.
-3. In Hue Sync, open **Bridge settings…**.
-4. Discover the Bridge or enter its local IP address.
-5. Start pairing. When prompted, press the physical link button on the Bridge. Pairing retries for up to 30 seconds.
-6. Refresh the Entertainment-area list and select the area.
+1. In Hue Sync, open **Bridge settings…**.
+2. Discover the Bridge or enter its local IP address.
+3. Start pairing. When prompted, press the physical link button on the Bridge. Pairing retries for up to 30 seconds.
+4. Refresh the Entertainment-area list. Select an existing area or choose **New area…**.
+5. When creating an area, enter a name and select the compatible lamps to include. Hue Sync creates the Entertainment area on the Bridge and selects it.
+6. Choose **Arrange lamps…** and drag the lamp markers to match their physical positions in the room. The layout is saved locally for that Entertainment area.
 7. Close Bridge settings to return to the main controls.
 
 Pairing creates an application key and Entertainment client key. They are saved locally in the Hue Sync configuration.
