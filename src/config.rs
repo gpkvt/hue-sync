@@ -47,6 +47,30 @@ impl SyncSettings {
 }
 
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AreaLayout {
+    pub area_id: String,
+    pub lamps: Vec<LampPosition>,
+}
+
+impl Default for AreaLayout {
+    fn default() -> Self { Self { area_id: String::new(), lamps: Vec::new() } }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LampPosition {
+    pub channel_id: u8,
+    pub name: String,
+    pub x: f32,
+    pub y: f32,
+}
+
+impl Default for LampPosition {
+    fn default() -> Self { Self { channel_id: 0, name: String::new(), x: 0.5, y: 0.5 } }
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
@@ -54,7 +78,7 @@ pub struct AppConfig {
     pub hue: Option<HueCredentials>,
     #[serde(default)]
     pub entertainment_area: Option<String>,
-    pub settings: SyncSettings,\n    /// Locally managed room layouts; these do not modify Bridge room resources.\n    pub rooms: Vec<Room>,\n    pub selected_room: Option<String>,
+    pub settings: SyncSettings,\n    /// Per-Entertainment-area lamp positions, stored locally without changing Bridge configuration.\n    pub area_layouts: Vec<AreaLayout>,\n    /// Locally managed room layouts; these do not modify Bridge room resources.\n    pub rooms: Vec<Room>,\n    pub selected_room: Option<String>,
 }
 
 impl AppConfig {
@@ -111,7 +135,7 @@ mod tests {
     fn default_config_has_no_credentials_or_selected_area() {
         let config = AppConfig::default();
         assert!(config.hue.is_none());
-        assert!(config.entertainment_area.is_none());\n        assert!(config.rooms.is_empty());\n        assert!(config.selected_room.is_none());
+        assert!(config.entertainment_area.is_none());\n        assert!(config.area_layouts.is_empty());\n        assert!(config.rooms.is_empty());\n        assert!(config.selected_room.is_none());
     }
 
     #[test]
