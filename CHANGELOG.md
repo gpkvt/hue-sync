@@ -10,6 +10,7 @@ All notable changes to Hue Sync are documented here. This project follows [Seman
 
 ### Added
 
+- Create Hue Entertainment areas from compatible lamps, in addition to selecting existing areas.
 - Draggable two-dimensional lamp layout editor for each selected Hue Entertainment area, with local per-area position storage and spatial colour mapping.
 - CLI command to list Entertainment channel lamp names and their initial positions.
 - GTK4 desktop application alongside the command-line interface.
