@@ -314,14 +314,17 @@ fn run_sync() -> Result<()> {
         });
         previous_color = Some(color);
         let colors: Vec<ChannelColor> = channels.iter().enumerate().map(|(index, &channel_id)| {
-            let fraction = if let Some(lamp) = lamp_layout.iter().find(|lamp| lamp.channel_id == channel_id) {
-                lamp.x.clamp(0.0, 1.0) * 0.75 + (1.0 - lamp.y.clamp(0.0, 1.0)) * 0.25
-            } else {
-                match settings.distribution.as_str() {
-                    "alternate" => if index % 2 == 0 { 0.0 } else { 0.5 },
-                    "spectrum" if channels.len() > 1 => index as f32 / (channels.len() - 1) as f32,
-                    _ => 0.0,
-                }
+            let lamp = lamp_layout.iter().find(|lamp| lamp.channel_id == channel_id);
+            let fraction = match settings.distribution.as_str() {
+                "same" => 0.0,
+                "alternate" => lamp.map(|lamp| if lamp.x < 0.5 { 0.0 } else { 0.5 })
+                    .unwrap_or_else(|| if index % 2 == 0 { 0.0 } else { 0.5 }),
+                "spectrum" => lamp.map(|lamp| {
+                    lamp.x.clamp(0.0, 1.0) * 0.75 + (1.0 - lamp.y.clamp(0.0, 1.0)) * 0.25
+                }).unwrap_or_else(|| {
+                    if channels.len() > 1 { index as f32 / (channels.len() - 1) as f32 } else { 0.0 }
+                }),
+                _ => 0.0,
             };
             ChannelColor { channel_id, color: rotate_hue(color, settings.color_range * fraction) }
         }).collect();
