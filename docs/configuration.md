@@ -35,11 +35,13 @@ close_to_tray = false
 
 Bridge credentials and the selected Entertainment-area ID are also stored in this file. They are managed by Bridge setup; do not edit credential fields manually.
 
+The **Normal scene** is stored in a `[normal_scene]` table with its Bridge `id` and display `name`. Pairing with a Bridge clears it.
+
 ## Application audio selector
 
 The GUI's **Refresh apps** action lists applications with active audio streams. It uses the process binary when available and otherwise falls back to PipeWire application ID, application name or node name. The selected value is saved as `app:<selector>`.
 
-When application capture is enabled, Hue Sync temporarily moves matching PulseAudio sink-input streams to a private virtual sink and loops that monitor back to the default output so playback remains audible. It checks for newly created matching streams while syncing. On normal teardown it attempts to restore each stream to its original sink and unload temporary modules.
+When application capture is enabled, Hue Sync temporarily moves matching PulseAudio sink-input streams to a private virtual sink and loops that monitor back to the default output so playback remains audible. It checks for newly created matching streams while syncing. On normal teardown it moves every stream on the virtual sink back to its original sink, or to the default output if it had none, waits for the move to finish, and then unloads the temporary modules, so playback continues.
 
 Application capture depends on `pactl` and the PulseAudio compatibility service. If an application restarts under a different identity, refresh the list and select it again.
 

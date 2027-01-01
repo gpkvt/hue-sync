@@ -11,6 +11,12 @@ No unreleased changes.
 ### Added
 
 - Hue scene control: choose and activate a Bridge scene from the main window, or use `hue-sync scenes` and `hue-sync activate-scene <scene-id>`. Scenes can only be activated while synchronisation is not active.
+- Normal scene: save one scene with **Set** and return to it with **Switch** after syncing, or use `hue-sync select-scene <scene-id>` and `hue-sync scene`.
+
+### Fixed
+
+- Stopping a sync of an individual application could pause its playback. Every stream, including ones the player opened while syncing, is now moved back to a real output before the temporary sink is removed.
+- Stopping while still connecting to the Bridge now restores audio routing and the Entertainment area.
 
 ## [0.1.3] - 2027-01-01
 

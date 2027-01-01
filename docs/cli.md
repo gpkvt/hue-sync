@@ -12,6 +12,8 @@ The CLI reads and writes the same per-user configuration as the GUI. Run `hue-sy
 | `hue-sync select-area <area-id>` | Save the Entertainment area to use. |
 | `hue-sync scenes` | List the scenes stored on the Bridge as tab-separated scene ID, room or zone, and name. |
 | `hue-sync activate-scene <scene-id>` | Activate a scene. Fails while any Entertainment area on the Bridge is streaming. |
+| `hue-sync select-scene <scene-id>` | Save the normal scene to return to after syncing. |
+| `hue-sync scene` | Switch the lights to the saved normal scene, under the same condition as `activate-scene`. |
 | `hue-sync audio-test` | Capture default system output and print audio feature levels until interrupted. |
 | `hue-sync audio-apps` | List applications that currently have active audio streams. |
 | `hue-sync sync` | Start audio-to-light synchronisation using saved settings. |

@@ -52,13 +52,17 @@ Choose the audio source and adjust the main-window controls:
 - **Reaction speed** controls how quickly output follows audio.
 - **Audio source** selects system output or an individual application.
 
-Start audio playback, then select **Start syncing**. Select **Stop** or press Ctrl+C in the CLI to end the stream. Hue Sync attempts to deactivate the Entertainment area when the stream exits normally.
+Start audio playback, then select **Start syncing**. Select **Stop** or press Ctrl+C in the CLI to end the stream. Hue Sync attempts to deactivate the Entertainment area when the stream exits normally. Audio keeps playing.
 
 Settings are saved as they change and reloaded by a running sync process. Lighting and audio-source changes therefore take effect without restarting synchronisation.
 
 ## Activate a Hue scene
 
-While synchronisation is stopped, select **Refresh** next to **Hue scene** in the main window, choose a scene and select **Activate**. Scenes are created in the Philips Hue app and are listed with their room or zone. The scene controls are disabled while syncing, and activation is refused if any Entertainment area on the Bridge is streaming, including from another application.
+While synchronisation is stopped, select **Refresh** next to **Hue scene** in the main window, choose a scene and select **Activate**. Scenes are created in the Philips Hue app and are listed with their room or zone.
+
+To return the lights to their usual look after syncing, choose that scene and select **Set** next to **Normal scene**. From then on, **Switch** activates it without choosing it from the list again.
+
+The scene controls are disabled while syncing, and activation is refused if any Entertainment area on the Bridge is streaming, including from another application.
 
 ## Background operation
 

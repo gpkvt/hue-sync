@@ -5,7 +5,7 @@ use hue_sync::{
     bridge::{HueAvailableLamp, HueBridgeClient, HueEntertainmentLamp, HueScene, discover},
     color::{music_color, Rgb},
     stream::ChannelColor,
-    config::AppConfig,
+    config::{AppConfig, NormalScene},
     dtls::HueDtlsStreamer,
 };
 use std::net::IpAddr;
@@ -32,6 +32,8 @@ fn main() -> Result<()> {
         Some("select-area") => select_area(args.next()),
         Some("scenes") => list_scenes(),
         Some("activate-scene") => activate_scene(args.next()),
+        Some("select-scene") => select_scene(args.next()),
+        Some("scene") => activate_normal_scene(),
         Some("--help" | "-h") | None => {
             print_help();
             Ok(())
@@ -53,6 +55,8 @@ fn print_help() {
     println!("  hue-sync select-area <id>     Select the Entertainment area to use");
     println!("  hue-sync scenes               List the scenes stored on the Bridge");
     println!("  hue-sync activate-scene <id>  Activate a scene (only while no synchronisation is active)");
+    println!("  hue-sync select-scene <id>    Select the normal scene to return to after syncing");
+    println!("  hue-sync scene                Switch the lights to the selected normal scene");
     println!("  hue-sync audio-test           Capture system output and show audio levels");
     println!("  hue-sync audio-apps           List currently active audio applications");
     println!("  hue-sync sync                Synchronise the selected Hue area with the configured audio source (settings are read live)");
@@ -82,6 +86,7 @@ fn pair(address: Option<String>) -> Result<()> {
     let mut config = AppConfig::load()?;
     config.hue = Some(credentials);
     config.entertainment_area = None;
+    config.normal_scene = None;
     config.save()?;
     println!("Hue Bridge paired. Credentials saved in the user configuration.");
     Ok(())
@@ -179,6 +184,10 @@ fn select_area(area_id: Option<String>) -> Result<()> {
     Ok(())
 }
 
+fn scene_label(scene: &HueScene) -> String {
+    format!("{} – {}", scene.group, scene.name)
+}
+
 fn list_scenes() -> Result<()> {
     let config = AppConfig::load()?;
     let credentials = config.hue.context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
@@ -202,6 +211,31 @@ fn activate_scene(scene_id: Option<String>) -> Result<()> {
         .with_context(|| format!("scene not found: {scene_id}"))?;
     bridge.activate_scene(&credentials.app_key, &scene.id)?;
     println!("Activated scene: {} ({})", scene.name, scene.group);
+    Ok(())
+}
+
+fn select_scene(scene_id: Option<String>) -> Result<()> {
+    let scene_id = scene_id.context("usage: hue-sync select-scene <scene-id>")?;
+    let mut config = AppConfig::load()?;
+    let credentials = config.hue.as_ref()
+        .context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
+    let scenes = HueBridgeClient::new(credentials.bridge)?.scenes(&credentials.app_key)?;
+    let scene = scenes.iter().find(|scene| scene.id == scene_id)
+        .with_context(|| format!("Hue scene not found: {scene_id}"))?;
+    let name = scene_label(scene);
+    config.normal_scene = Some(NormalScene { id: scene_id, name: name.clone() });
+    config.save()?;
+    println!("Selected normal scene: {name}");
+    Ok(())
+}
+
+fn activate_normal_scene() -> Result<()> {
+    let config = AppConfig::load()?;
+    let credentials = config.hue.context("no paired Hue Bridge; run hue-sync pair <bridge-ip> first")?;
+    let scene = config.normal_scene
+        .context("no normal scene selected; run hue-sync scenes and hue-sync select-scene <id>")?;
+    HueBridgeClient::new(credentials.bridge)?.activate_scene(&credentials.app_key, &scene.id)?;
+    println!("Switched to scene: {}", scene.name);
     Ok(())
 }
 
@@ -276,6 +310,13 @@ fn run_sync() -> Result<()> {
     anyhow::ensure!(!channels.is_empty(), "selected Entertainment area has no stream channels");
     let lamp_layout = config.area_layouts.iter().find(|layout| layout.area_id == area_id).map(|layout| layout.lamps.clone()).unwrap_or_default();
 
+    // Handle Ctrl+C before touching audio routing or the Bridge, so stopping
+    // while still connecting also restores both.
+    let running = Arc::new(AtomicBool::new(true));
+    let signal_running = Arc::clone(&running);
+    ctrlc::set_handler(move || signal_running.store(false, Ordering::SeqCst))
+        .context("could not install Ctrl+C handler")?;
+
     // Start audio capture before activating the area, so a missing audio server
     // cannot leave the Hue Bridge in streaming mode.
     let mut capture = SystemAudioCapture::start_for_source(&config.settings.audio_source)?;
@@ -294,11 +335,6 @@ fn run_sync() -> Result<()> {
         &credentials.client_key,
         area_id,
     )?;
-
-    let running = Arc::new(AtomicBool::new(true));
-    let signal_running = Arc::clone(&running);
-    ctrlc::set_handler(move || signal_running.store(false, Ordering::SeqCst))
-        .context("could not install Ctrl+C handler")?;
 
     let mut settings = AppConfig::load()?.settings;
     settings.validate()?;

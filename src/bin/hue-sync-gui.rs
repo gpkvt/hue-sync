@@ -8,7 +8,7 @@ use std::os::unix::process::ExitStatusExt;
 use std::process::{Child, Command, Output, Stdio};
 use std::rc::Rc;
 use std::time::Duration;
-use hue_sync::config::{AppConfig, AreaLayout, LampPosition, SyncSettings};
+use hue_sync::config::{AppConfig, AreaLayout, LampPosition, NormalScene, SyncSettings};
 
 struct Area {
     name: String,
@@ -32,12 +32,18 @@ struct Scene {
     name: String,
 }
 
+impl Scene {
+    fn label(&self) -> String {
+        format!("{} – {}", self.group, self.name)
+    }
+}
+
 /// Widgets that change whenever synchronisation starts or stops.
 #[derive(Clone)]
 struct SyncStateUi {
     notice_box: gtk::Box,
     notice_label: gtk::Label,
-    scene_row: gtk::Box,
+    scene_controls: gtk::Box,
 }
 
 enum TrayCommand {
@@ -317,12 +323,34 @@ fn build_ui(app: &gtk::Application) {
     scene_row.append(&scene_dropdown);
     scene_row.append(&refresh_scenes_button);
     scene_row.append(&activate_scene_button);
-    root.append(&scene_row);
+
+    let normal_scene_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let normal_scene_label = gtk::Label::new(Some("Normal scene"));
+    normal_scene_label.set_width_chars(13);
+    normal_scene_label.set_halign(gtk::Align::Start);
+    normal_scene_row.append(&normal_scene_label);
+    let normal_scene_name = gtk::Label::new(None);
+    normal_scene_name.set_hexpand(true);
+    normal_scene_name.set_xalign(0.0);
+    normal_scene_name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    show_normal_scene(&normal_scene_name, saved_config.normal_scene.as_ref());
+    let use_scene_button = gtk::Button::with_label("Set");
+    use_scene_button.set_tooltip_text(Some("Remember the scene selected above as your normal scene."));
+    let normal_scene_button = gtk::Button::with_label("Switch");
+    normal_scene_button.set_tooltip_text(Some("Return the lights to your normal scene."));
+    normal_scene_row.append(&normal_scene_name);
+    normal_scene_row.append(&use_scene_button);
+    normal_scene_row.append(&normal_scene_button);
+
+    let scene_controls = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    scene_controls.append(&scene_row);
+    scene_controls.append(&normal_scene_row);
+    root.append(&scene_controls);
 
     let sync_state_ui = SyncStateUi {
         notice_box: settings_notice_box,
         notice_label: settings_notice,
-        scene_row,
+        scene_controls,
     };
     sync_state_ui.set_syncing(service_active.get());
     if service_enabled.get() {
@@ -543,6 +571,7 @@ fn build_ui(app: &gtk::Application) {
         let child = child.clone();
         let status = status.clone();
         let bridge_address = bridge_address.clone();
+        let normal_scene_name = normal_scene_name.clone();
         pair_button.connect_clicked(move |_| {
             let address = bridge_address.text().to_string();
             if address.trim().is_empty() {
@@ -551,8 +580,11 @@ fn build_ui(app: &gtk::Application) {
             }
             status.set_text("Press the physical link button on the Hue Bridge now. Pairing retries for 30 seconds…");
             let status_done = status.clone();
+            let normal_scene_name = normal_scene_name.clone();
             run_command(&child, &status, vec!["pair".into(), address], "Press the physical link button on your Hue Bridge now. Pairing retries for 30 seconds…", move |output| {
                 if output.status.success() {
+                    // Scenes belong to a Bridge, so pairing clears the saved one.
+                    show_normal_scene(&normal_scene_name, None);
                     status_done.set_text("Bridge paired. Refresh Entertainment areas to continue.");
                 } else {
                     status_done.set_text(&format!("Pairing failed: {}", command_error(&output)));
@@ -882,10 +914,12 @@ fn build_ui(app: &gtk::Application) {
         let status = status.clone();
         let scenes = scenes.clone();
         let scene_dropdown = scene_dropdown.clone();
+        let normal_scene_name = normal_scene_name.clone();
         refresh_scenes_button.connect_clicked(move |_| {
             let status_done = status.clone();
             let scenes = scenes.clone();
             let scene_dropdown = scene_dropdown.clone();
+            let normal_scene_name = normal_scene_name.clone();
             run_command(&child, &status, vec!["scenes".into()], "Loading Hue scenes…", move |output| {
                 if !output.status.success() {
                     status_done.set_text(&format!("Could not load scenes: {}", command_error(&output)));
@@ -894,7 +928,7 @@ fn build_ui(app: &gtk::Application) {
                 let parsed = parse_scenes(&String::from_utf8_lossy(&output.stdout));
                 let previous = scenes.borrow().get(scene_dropdown.selected() as usize).map(|scene| scene.id.clone());
                 let labels: Vec<String> = parsed.iter()
-                    .map(|scene| format!("{} – {}", scene.group, scene.name))
+                    .map(Scene::label)
                     .collect();
                 scene_dropdown.set_model(Some(&gtk::StringList::new(
                     &labels.iter().map(String::as_str).collect::<Vec<_>>()
@@ -907,7 +941,59 @@ fn build_ui(app: &gtk::Application) {
                 } else {
                     format!("Loaded {} scene(s). Choose one to activate.", parsed.len())
                 });
+                // Follow renames and forget a normal scene deleted on the Bridge.
+                match refresh_normal_scene(&parsed) {
+                    Ok(scene) => show_normal_scene(&normal_scene_name, scene.as_ref()),
+                    Err(error) => status_done.set_text(&format!("Could not update normal scene: {error}")),
+                }
                 *scenes.borrow_mut() = parsed;
+            });
+        });
+    }
+
+    {
+        let status = status.clone();
+        let scenes = scenes.clone();
+        let scene_dropdown = scene_dropdown.clone();
+        use_scene_button.connect_clicked(move |_| {
+            let scenes = scenes.borrow();
+            let Some(scene) = scenes.get(scene_dropdown.selected() as usize) else {
+                status.set_text("Refresh the scene list and choose a scene first.");
+                return;
+            };
+            let scene = NormalScene { id: scene.id.clone(), name: scene.label() };
+            match update_normal_scene(Some(scene.clone())) {
+                Ok(()) => {
+                    show_normal_scene(&normal_scene_name, Some(&scene));
+                    status.set_text(&format!("Normal scene set to {}.", scene.name));
+                }
+                Err(error) => status.set_text(&format!("Could not save normal scene: {error}")),
+            }
+        });
+    }
+
+    {
+        let child = child.clone();
+        let status = status.clone();
+        normal_scene_button.connect_clicked(move |_| {
+            let scene = match AppConfig::load() {
+                Ok(config) => config.normal_scene,
+                Err(error) => {
+                    status.set_text(&format!("Could not read the normal scene: {error}"));
+                    return;
+                }
+            };
+            let Some(scene) = scene else {
+                status.set_text("Choose a Hue scene and select “Set” to make it your normal scene first.");
+                return;
+            };
+            let status_done = status.clone();
+            run_command(&child, &status, vec!["scene".into()], "Switching to your normal scene…", move |output| {
+                if output.status.success() {
+                    status_done.set_text(&format!("Switched to {}.", scene.name));
+                } else {
+                    status_done.set_text(&format!("Could not switch scene: {}", command_error(&output)));
+                }
             });
         });
     }
@@ -1183,12 +1269,8 @@ where
 impl SyncStateUi {
     fn set_syncing(&self, syncing: bool) {
         // Streaming overrides the lights, so scenes are only offered while idle.
-        self.scene_row.set_sensitive(!syncing);
-        self.scene_row.set_tooltip_text(Some(if syncing {
-            "Stop synchronisation to activate a scene."
-        } else {
-            "Activate a scene stored on the Hue Bridge."
-        }));
+        self.scene_controls.set_sensitive(!syncing);
+        self.scene_controls.set_tooltip_text(syncing.then_some("Stop synchronisation to activate a scene."));
         if syncing {
             self.notice_box.add_css_class("warning");
             self.notice_box.remove_css_class("card");
@@ -1223,6 +1305,29 @@ fn parse_available_lamps(output: &str) -> Vec<AvailableLamp> {
         if service_id.trim().is_empty() { return None; }
         Some(AvailableLamp { service_id: service_id.trim().to_string(), name: name.trim().to_string() })
     }).collect()
+}
+
+fn show_normal_scene(label: &gtk::Label, scene: Option<&NormalScene>) {
+    label.set_text(scene.map_or("Not set", |scene| scene.name.as_str()));
+    // The label is ellipsized, so keep the full name reachable.
+    label.set_tooltip_text(scene.map(|scene| scene.name.as_str()));
+}
+
+fn update_normal_scene(scene: Option<NormalScene>) -> anyhow::Result<()> {
+    let mut config = AppConfig::load()?;
+    config.normal_scene = scene;
+    config.save()
+}
+
+/// Match the saved normal scene against the scenes on the Bridge.
+fn refresh_normal_scene(scenes: &[Scene]) -> anyhow::Result<Option<NormalScene>> {
+    let Some(saved) = AppConfig::load()?.normal_scene else { return Ok(None) };
+    let current = scenes.iter().find(|scene| scene.id == saved.id)
+        .map(|scene| NormalScene { id: scene.id.clone(), name: scene.label() });
+    if current.as_ref() != Some(&saved) {
+        update_normal_scene(current.clone())?;
+    }
+    Ok(current)
 }
 
 fn parse_scenes(output: &str) -> Vec<Scene> {
