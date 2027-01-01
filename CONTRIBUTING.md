@@ -12,7 +12,7 @@ Install native build dependencies on Pop!_OS/Ubuntu:
 sudo apt install cargo rustc rust-clippy pulseaudio-utils pipewire-pulse libssl-dev pkg-config libgtk-4-dev
 ~~~
 
-Rust 1.80 or newer is required. Clone the repository and use the Makefile targets described in [Development](docs/development.md).
+Rust 1.87 or newer is required. Clone the repository and use the Makefile targets described in [Development](docs/development.md).
 
 ## Before submitting a change
 

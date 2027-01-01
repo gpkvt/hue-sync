@@ -13,7 +13,8 @@ A native Linux application that synchronises Philips Hue Entertainment lights wi
 - Streams music-reactive RGB colours to a Hue Entertainment area using HueStream v2 over DTLS 1.2 PSK.
 - Discovers and pairs with Hue Bridges, creates Entertainment areas from compatible lamps, and lists/selects existing areas.
 - Provides a draggable room-layout editor for the selected Entertainment area; lamp positions are saved locally and influence the spatial colour distribution.
-- Uses low-latency audio capture and fast colour updates to reduce the delay between sound and light.\n- Applies lighting and audio-source preference changes live while synchronisation is running.
+- Uses low-latency audio capture and fast colour updates to reduce the delay between sound and light.
+- Applies lighting and audio-source preference changes live while synchronisation is running.
 - Keeps the last colour softly breathing during short silent gaps between tracks, then resumes music reaction when audio returns.
 - Saves Bridge credentials and preferences in a private per-user configuration file.
 - Provides an optional system tray and systemd user service.
@@ -29,7 +30,7 @@ On Pop!_OS / Ubuntu, install the distribution packages:
 sudo apt install cargo rustc rust-clippy pulseaudio-utils pipewire-pulse libssl-dev pkg-config libgtk-4-dev
 ~~~
 
-Rust 1.80 or newer is required, together with GTK4 development libraries, OpenSSL development libraries, PipeWire with `pipewire-pulse`, and `pactl` from `pulseaudio-utils`.
+Rust 1.87 or newer is required, together with GTK4 development libraries, OpenSSL development libraries, PipeWire with `pipewire-pulse`, and `pactl` from `pulseaudio-utils`.
 
 ### Build and install
 
@@ -130,7 +131,8 @@ The [documentation index](docs/README.md) links to the user guides and technical
 
 | Guide | Contents |
 | --- | --- |
-| [Getting started](docs/getting-started.md) | First-time setup, pairing, area selection and playback. |\n| [Installation](docs/installation.md) | Source builds, release archives, runtime dependencies and uninstall. |
+| [Getting started](docs/getting-started.md) | First-time setup, pairing, area selection and playback. |
+| [Installation](docs/installation.md) | Source builds, release archives, runtime dependencies and uninstall. |
 | [Configuration](docs/configuration.md) | Settings file, defaults, permissions and live reload. |
 | [Troubleshooting](docs/troubleshooting.md) | Audio, Bridge, tray and systemd diagnostics. |
 | [Architecture](docs/architecture.md) | Audio pipeline, colour mapping and Hue transport. |

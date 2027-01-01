@@ -4,7 +4,7 @@
 
 ## Toolchain and native dependencies
 
-Hue Sync is a Rust 2021 project and declares Rust 1.80 as its minimum version. The GTK4 GUI and OpenSSL DTLS transport require native development packages.
+Hue Sync is a Rust 2021 project and declares Rust 1.87 as its minimum version. The GTK4 GUI and OpenSSL DTLS transport require native development packages.
 
 On Pop!_OS/Ubuntu:
 
