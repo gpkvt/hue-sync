@@ -80,7 +80,6 @@ impl HueDtlsStreamer {
         let packet = self.encoder.encode(colors)?;
         self.stream.write_all(&packet)
             .context("could not send Hue Entertainment colour frame")?;
-        self.stream.flush().context("could not flush Hue Entertainment frame")?;
         Ok(())
     }
 
