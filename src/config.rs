@@ -51,16 +51,13 @@ impl SyncSettings {
 }
 
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AreaLayout {
     pub area_id: String,
     pub lamps: Vec<LampPosition>,
 }
 
-impl Default for AreaLayout {
-    fn default() -> Self { Self { area_id: String::new(), lamps: Vec::new() } }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
